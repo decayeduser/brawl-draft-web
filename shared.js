@@ -11,6 +11,7 @@ window.BV = (() => {
 
   const TAG_STORAGE_KEY = "bv_player_tag";
   const PROFILE_CACHE_KEY = "bv_player_profile_cache";
+  const AUTH_UI_CACHE_KEY = "bv_auth_ui_cache";
   const PROFILE_CACHE_MS = 5 * 60 * 1000;
 
   const sb =
@@ -22,6 +23,46 @@ window.BV = (() => {
   let currentProfile = null;
   let currentAccessToken = "";
   const authListeners = new Set();
+
+  // Instant 0ms account hydration across tab switches from localStorage cache
+  function loadAuthUiCache() {
+    try {
+      const raw = localStorage.getItem(AUTH_UI_CACHE_KEY);
+      if (!raw) return;
+      const parsed = JSON.parse(raw);
+      if (parsed && parsed.user && parsed.user.id) {
+        currentUser = parsed.user;
+        currentProfile = parsed.profile || null;
+      }
+    } catch {
+      // ignore
+    }
+  }
+
+  function saveAuthUiCache() {
+    try {
+      if (currentUser && currentUser.id) {
+        localStorage.setItem(
+          AUTH_UI_CACHE_KEY,
+          JSON.stringify({
+            ts: Date.now(),
+            user: {
+              id: currentUser.id,
+              email: currentUser.email || "",
+              user_metadata: currentUser.user_metadata || {},
+            },
+            profile: currentProfile || null,
+          })
+        );
+      } else {
+        localStorage.removeItem(AUTH_UI_CACHE_KEY);
+      }
+    } catch {
+      // ignore
+    }
+  }
+
+  loadAuthUiCache();
 
   function normalizeTag(raw) {
     if (!raw) return "";
@@ -54,7 +95,9 @@ window.BV = (() => {
         .update({ brawl_tag: normTag })
         .eq("id", currentUser.id);
       if (currentProfile) currentProfile.brawl_tag = normTag;
+      saveAuthUiCache();
       renderGlobalNavAuth();
+      syncDirectoryProfile(normTag);
     } catch {
       // ignore cloud sync error
     }
@@ -198,6 +241,8 @@ window.BV = (() => {
     await sb.auth.signOut();
     currentUser = null;
     currentProfile = null;
+    currentAccessToken = "";
+    saveAuthUiCache();
     notifyAuthListeners();
   }
 
@@ -222,12 +267,14 @@ window.BV = (() => {
 
     if (!currentUser) {
       slot.innerHTML = `
+        <button type="button" class="nav-friends-btn" id="bv-nav-friends-btn" title="Find Players &amp; Friends">👥</button>
         <button type="button" class="nav-google-btn" id="bv-nav-signin">
           ${GOOGLE_SVG}
           <span>Sign in</span>
           <small>FREE</small>
         </button>
       `;
+      document.getElementById("bv-nav-friends-btn").addEventListener("click", () => openFriendsModal("search"));
       document.getElementById("bv-nav-signin").addEventListener("click", signInWithGoogle);
       return;
     }
@@ -238,6 +285,7 @@ window.BV = (() => {
     const tag = getSavedTag();
 
     slot.innerHTML = `
+      <button type="button" class="nav-friends-btn" id="bv-nav-friends-btn" title="Find Players &amp; Friends">👥</button>
       <button type="button" class="nav-user-pill" id="bv-nav-profile-btn" title="Account Settings &amp; Brawl Stars ID">
         ${avatar ? `<img src="${esc(avatar)}" alt="" class="nav-user-avatar" referrerpolicy="no-referrer" />` : ""}
         <span class="nav-user-name">${esc(firstName)}</span>
@@ -245,6 +293,7 @@ window.BV = (() => {
         <span class="nav-user-gear" aria-hidden="true">⚙</span>
       </button>
     `;
+    document.getElementById("bv-nav-friends-btn").addEventListener("click", () => openFriendsModal("friends"));
     document.getElementById("bv-nav-profile-btn").addEventListener("click", openProfileSettingsModal);
   }
 
@@ -331,9 +380,9 @@ window.BV = (() => {
         </div>
 
         <div class="acct-quick-links">
-          <a href="/lookup/" class="btn btn-ghost btn-sm">My Stats</a>
-          <a href="/training/" class="btn btn-ghost btn-sm">Personal Training</a>
-          <a href="/training/?tab=upgrade" class="btn btn-ghost btn-sm">Upgrade Guide</a>
+          <button type="button" id="bv-acct-view-profile" class="btn btn-gold btn-sm">👤 My Profile &amp; Badges</button>
+          <button type="button" id="bv-acct-open-friends" class="btn btn-ghost btn-sm">👥 Friends &amp; Search</button>
+          <a href="/lookup/" class="btn btn-ghost btn-sm">📊 My Stats</a>
         </div>
 
         <div id="bv-acct-usage" class="acct-hint" style="margin-top:10px;">Loading today's AI usage...</div>
@@ -347,6 +396,14 @@ window.BV = (() => {
 
     modal.classList.remove("hidden");
     document.getElementById("bv-acct-close").addEventListener("click", () => modal.classList.add("hidden"));
+    document.getElementById("bv-acct-view-profile")?.addEventListener("click", () => {
+      modal.classList.add("hidden");
+      openUserProfileModal(currentUser.id, { display_name: fullName, avatar_url: avatar, brawl_tag: savedTag });
+    });
+    document.getElementById("bv-acct-open-friends")?.addEventListener("click", () => {
+      modal.classList.add("hidden");
+      openFriendsModal("friends");
+    });
 
     document.getElementById("bv-acct-tag-form").addEventListener("submit", async (e) => {
       e.preventDefault();
@@ -433,15 +490,374 @@ window.BV = (() => {
     }
   });
 
+  // ==================== USER DIRECTORY, PROFILE VIEWER & FRIENDS ====================
+  async function syncDirectoryProfile(tagOverride = "") {
+    if (!currentUser || !currentAccessToken) return;
+    try {
+      await apiFetch("/api/v1/users/sync", {
+        method: "POST",
+        body: JSON.stringify({ brawl_tag: tagOverride || getSavedTag() || "" }),
+      });
+    } catch {
+      // ignore background sync error
+    }
+  }
+
+  function renderUserBadgesHtml(badges) {
+    if (!badges || !badges.length) return "";
+    return `<div class="bv-badges-row">${badges
+      .map(
+        (b) =>
+          `<span class="bv-badge bv-badge-${esc(b.tone || "gold")}">${esc(b.icon || "★")} ${esc(b.label)}</span>`
+      )
+      .join("")}</div>`;
+  }
+
+  function renderFriendActionBtn(userId, status, extraClass = "") {
+    if (!userId) return "";
+    if (status === "self") {
+      return `<span class="stat-chip">You</span>`;
+    }
+    if (!currentUser) {
+      return `<button type="button" class="btn btn-gold btn-sm ${extraClass}" data-bv-google-signin>+ Add Friend</button>`;
+    }
+    if (status === "friends") {
+      return `<button type="button" class="btn btn-ghost btn-sm ${extraClass}" data-friend-act="remove" data-uid="${esc(userId)}">✓ Friends (Unfriend)</button>`;
+    }
+    if (status === "outgoing_pending") {
+      return `<button type="button" class="btn btn-ghost btn-sm ${extraClass}" data-friend-act="remove" data-uid="${esc(userId)}">⏳ Request Sent (Cancel)</button>`;
+    }
+    if (status === "incoming_pending") {
+      return `
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <button type="button" class="btn btn-gold btn-sm" data-friend-act="accept" data-uid="${esc(userId)}">✓ Accept</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-friend-act="decline" data-uid="${esc(userId)}">Decline</button>
+        </div>
+      `;
+    }
+    return `<button type="button" class="btn btn-gold btn-sm ${extraClass}" data-friend-act="request" data-uid="${esc(userId)}">+ Add Friend</button>`;
+  }
+
+  async function handleFriendAction(action, targetUid) {
+    if (!currentUser) {
+      signInWithGoogle();
+      return null;
+    }
+    if (action === "request") {
+      return apiFetch("/api/v1/friends/request", {
+        method: "POST",
+        body: JSON.stringify({ target_user_id: targetUid }),
+      });
+    }
+    if (action === "accept" || action === "decline") {
+      return apiFetch("/api/v1/friends/respond", {
+        method: "POST",
+        body: JSON.stringify({ requester_id: targetUid, action }),
+      });
+    }
+    if (action === "remove") {
+      return apiFetch("/api/v1/friends/remove", {
+        method: "POST",
+        body: JSON.stringify({ target_user_id: targetUid }),
+      });
+    }
+    return null;
+  }
+
+  async function openUserProfileModal(userId, fallbackMeta = null) {
+    if (!userId) return;
+    let modal = document.getElementById("bv-profile-viewer-modal");
+    if (!modal) {
+      modal = document.createElement("div");
+      modal.id = "bv-profile-viewer-modal";
+      modal.className = "modal-backdrop hidden";
+      modal.setAttribute("role", "dialog");
+      modal.setAttribute("aria-modal", "true");
+      document.body.appendChild(modal);
+      modal.addEventListener("click", (e) => {
+        if (e.target === modal) modal.classList.add("hidden");
+      });
+    }
+
+    modal.innerHTML = `
+      <div class="modal-card acct-modal-card dyn-fade">
+        <button type="button" class="modal-close" data-close-pv aria-label="Close">✕</button>
+        <div class="muted-tag" style="padding:20px 0;text-align:center;">Loading BrawlVault profile...</div>
+      </div>
+    `;
+    modal.querySelector("[data-close-pv]")?.addEventListener("click", () => modal.classList.add("hidden"));
+    modal.classList.remove("hidden");
+
+    let prof = null;
+    try {
+      prof = await apiFetch(`/api/v1/users/${encodeURIComponent(userId)}`);
+    } catch {
+      if (fallbackMeta) {
+        prof = {
+          user_id: userId,
+          display_name: fallbackMeta.display_name || "Player",
+          avatar_url: fallbackMeta.avatar_url || "",
+          brawl_tag: fallbackMeta.brawl_tag || "",
+          member_number: 0,
+          joined_at: 0,
+          badges: [{ id: "early", label: "EARLY USER", icon: "★", tone: "gold" }],
+          friend_count: 0,
+          friendship_status: currentUser?.id === userId ? "self" : "none",
+          _offlineFallback: true,
+        };
+      }
+    }
+
+    if (!prof) {
+      modal.innerHTML = `
+        <div class="modal-card acct-modal-card dyn-fade">
+          <button type="button" class="modal-close" data-close-pv aria-label="Close">✕</button>
+          <div class="empty-card">This user hasn't synced their BrawlVault profile yet.</div>
+        </div>
+      `;
+      modal.querySelector("[data-close-pv]")?.addEventListener("click", () => modal.classList.add("hidden"));
+      return;
+    }
+
+    const joinedStr = prof.joined_at
+      ? new Date(prof.joined_at * 1000).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" })
+      : "Early Member";
+
+    modal.innerHTML = `
+      <div class="modal-card acct-modal-card bv-pv-card dyn-fade">
+        <button type="button" class="modal-close" data-close-pv aria-label="Close">✕</button>
+        <div class="bv-pv-hero">
+          ${
+            prof.avatar_url
+              ? `<img src="${esc(prof.avatar_url)}" alt="" class="bv-pv-avatar" referrerpolicy="no-referrer" />`
+              : `<div class="bv-pv-avatar bv-pv-avatar-fb">${esc((prof.display_name || "P")[0].toUpperCase())}</div>`
+          }
+          <div class="bv-pv-meta">
+            <h3 class="brawl-title" style="font-size:20px;margin:0;">${esc(prof.display_name)}</h3>
+            <div class="muted-tag" style="margin-top:2px;">
+              ${prof.member_number ? `Member #${prof.member_number} • ` : ""}Joined ${esc(joinedStr)} • 👥 ${prof.friend_count || 0} Friend${prof.friend_count === 1 ? "" : "s"}
+            </div>
+            ${renderUserBadgesHtml(prof.badges)}
+          </div>
+        </div>
+
+        ${
+          prof.brawl_tag
+            ? `<div class="bv-pv-tag-box">
+                <div>
+                  <span class="acct-lbl" style="display:block;margin-bottom:2px;">LINKED BRAWL STARS TAG</span>
+                  <strong class="gold-text" style="font-size:15px;">${esc(prof.brawl_tag)}</strong>
+                </div>
+                <a href="/lookup/?player=${encodeURIComponent(prof.brawl_tag)}" class="btn btn-ghost btn-sm">View Stats →</a>
+              </div>`
+            : `<div class="bv-pv-tag-box"><span class="muted-tag">No Brawl Stars #TAG linked yet.</span></div>`
+        }
+
+        <div class="bv-pv-actions">
+          ${prof._offlineFallback ? `<span class="muted-tag">User must sign in once to accept friend requests.</span>` : renderFriendActionBtn(prof.user_id, prof.friendship_status)}
+        </div>
+      </div>
+    `;
+
+    modal.querySelector("[data-close-pv]")?.addEventListener("click", () => modal.classList.add("hidden"));
+    modal.querySelectorAll("[data-friend-act]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        btn.disabled = true;
+        try {
+          await handleFriendAction(btn.dataset.friendAct, btn.dataset.uid);
+          openUserProfileModal(userId, fallbackMeta);
+        } catch (err) {
+          alert(err.message || "Could not update friend status.");
+          btn.disabled = false;
+        }
+      });
+    });
+  }
+
+  async function openFriendsModal(initialTab = "search") {
+    let modal = document.getElementById("bv-friends-modal");
+    if (!modal) {
+      modal = document.createElement("div");
+      modal.id = "bv-friends-modal";
+      modal.className = "modal-backdrop hidden";
+      modal.setAttribute("role", "dialog");
+      modal.setAttribute("aria-modal", "true");
+      document.body.appendChild(modal);
+      modal.addEventListener("click", (e) => {
+        if (e.target === modal) modal.classList.add("hidden");
+      });
+    }
+
+    let activeTab = currentUser ? initialTab : "search";
+    let searchQuery = "";
+
+    async function renderBody() {
+      const body = modal.querySelector("#bv-friends-body");
+      if (!body) return;
+
+      if (activeTab === "search") {
+        body.innerHTML = `<div class="muted-tag" style="padding:14px 0;">Searching BrawlVault players...</div>`;
+        try {
+          const data = await apiFetch(`/api/v1/users/search?q=${encodeURIComponent(searchQuery)}&limit=25`);
+          const users = data.users || [];
+          if (!users.length) {
+            body.innerHTML = `<div class="empty-card">No BrawlVault users found matching "${esc(searchQuery)}".</div>`;
+            return;
+          }
+          body.innerHTML = users.map((u) => renderDirectoryUserRow(u)).join("");
+          bindUserRows(body);
+        } catch (err) {
+          body.innerHTML = `<div class="empty-card error-card">${esc(err.message || "Search failed.")}</div>`;
+        }
+        return;
+      }
+
+      if (!currentUser) {
+        body.innerHTML = renderAiAuthGate("Sign in to Manage Friends", "Sign in with Google to add friends, accept requests, and show off your BrawlVault badges.");
+        return;
+      }
+
+      body.innerHTML = `<div class="muted-tag" style="padding:14px 0;">Loading your friends...</div>`;
+      try {
+        const data = await apiFetch("/api/v1/friends");
+        const reqBadge = modal.querySelector("#bv-req-count");
+        if (reqBadge) {
+          reqBadge.textContent = data.incoming_count ? ` (${data.incoming_count})` : "";
+        }
+        const list = activeTab === "requests" ? [...(data.incoming || []), ...(data.outgoing || [])] : data.friends || [];
+        if (!list.length) {
+          body.innerHTML = `<div class="empty-card">${activeTab === "requests" ? "No pending friend requests." : "No friends added yet — use Find Users to search & add friends!"}</div>`;
+          return;
+        }
+        body.innerHTML = list.map((u) => renderDirectoryUserRow(u)).join("");
+        bindUserRows(body);
+      } catch (err) {
+        body.innerHTML = `<div class="empty-card error-card">${esc(err.message || "Could not load friends.")}</div>`;
+      }
+    }
+
+    function renderDirectoryUserRow(u) {
+      return `
+        <div class="bv-user-row" data-open-uid="${esc(u.user_id)}">
+          ${
+            u.avatar_url
+              ? `<img src="${esc(u.avatar_url)}" alt="" class="bv-urow-avatar" referrerpolicy="no-referrer" />`
+              : `<div class="bv-urow-avatar bv-pv-avatar-fb">${esc((u.display_name || "P")[0].toUpperCase())}</div>`
+          }
+          <div class="bv-urow-info">
+            <div class="bv-urow-name">
+              <strong>${esc(u.display_name)}</strong>
+              ${u.brawl_tag ? `<span class="muted-tag">${esc(u.brawl_tag)}</span>` : ""}
+            </div>
+            ${renderUserBadgesHtml(u.badges)}
+          </div>
+          <div class="bv-urow-act" onclick="event.stopPropagation();">
+            ${renderFriendActionBtn(u.user_id, u.friendship_status)}
+          </div>
+        </div>
+      `;
+    }
+
+    function bindUserRows(container) {
+      container.querySelectorAll("[data-open-uid]").forEach((row) => {
+        row.addEventListener("click", () => {
+          openUserProfileModal(row.dataset.openUid);
+        });
+      });
+      container.querySelectorAll("[data-friend-act]").forEach((btn) => {
+        btn.addEventListener("click", async (e) => {
+          e.stopPropagation();
+          btn.disabled = true;
+          try {
+            await handleFriendAction(btn.dataset.friendAct, btn.dataset.uid);
+            await renderBody();
+          } catch (err) {
+            alert(err.message || "Action failed.");
+            btn.disabled = false;
+          }
+        });
+      });
+    }
+
+    modal.innerHTML = `
+      <div class="modal-card acct-modal-card dyn-fade" style="max-width:560px;">
+        <button type="button" class="modal-close" id="bv-friends-close" aria-label="Close">✕</button>
+        <div class="verdict-eyebrow" style="margin-bottom:4px;">👥 BRAWLVAULT SOCIAL</div>
+        <h2 class="brawl-title" style="font-size:20px;margin-bottom:10px;">Find Players &amp; Friends</h2>
+
+        <div class="bv-social-tabs">
+          <button type="button" class="filter-pill ${activeTab === "search" ? "active" : ""}" data-ftab="search">🔍 Find Users</button>
+          <button type="button" class="filter-pill ${activeTab === "friends" ? "active" : ""}" data-ftab="friends">👥 Friends</button>
+          <button type="button" class="filter-pill ${activeTab === "requests" ? "active" : ""}" data-ftab="requests">📩 Requests<span id="bv-req-count"></span></button>
+        </div>
+
+        <div id="bv-friends-search-wrap" class="${activeTab === "search" ? "" : "hidden"}" style="margin:10px 0;">
+          <input type="search" id="bv-friends-search-input" class="search-input" placeholder="Search by Google name or Brawl Stars #TAG..." style="width:100%;" />
+        </div>
+
+        <div id="bv-friends-body" class="bv-users-list"></div>
+      </div>
+    `;
+
+    modal.querySelector("#bv-friends-close")?.addEventListener("click", () => modal.classList.add("hidden"));
+    modal.querySelectorAll("[data-ftab]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        activeTab = btn.dataset.ftab;
+        modal.querySelectorAll("[data-ftab]").forEach((b) => b.classList.toggle("active", b === btn));
+        modal.querySelector("#bv-friends-search-wrap")?.classList.toggle("hidden", activeTab !== "search");
+        renderBody();
+      });
+    });
+
+    let debounceTimer = null;
+    modal.querySelector("#bv-friends-search-input")?.addEventListener("input", (e) => {
+      searchQuery = e.target.value.trim();
+      clearTimeout(debounceTimer);
+      debounceTimer = setTimeout(renderBody, 220);
+    });
+
+    modal.classList.remove("hidden");
+    renderBody();
+  }
+
   const authReady = (async () => {
     if (!sb) return { user: null, profile: null };
     try {
       const { data } = await sb.auth.getSession();
-      currentUser = data?.session?.user || null;
+      const sessionUser = data?.session?.user || null;
       currentAccessToken = data?.session?.access_token || "";
+      const hadCachedUser = Boolean(currentUser?.id);
+      currentUser = sessionUser;
+
       if (currentUser) {
-        currentProfile = await ensureCloudProfile(currentUser);
+        // Hydrate immediately from cache if matching, then refresh cloud profile & directory in background
+        if (!currentProfile || currentProfile.id !== currentUser.id) {
+          currentProfile = {
+            id: currentUser.id,
+            display_name: currentUser.user_metadata?.full_name || currentUser.user_metadata?.name || "Player",
+            avatar_url: currentUser.user_metadata?.avatar_url || currentUser.user_metadata?.picture || "",
+            brawl_tag: getSavedTag(),
+            is_admin: false,
+          };
+        }
+        saveAuthUiCache();
+        notifyAuthListeners();
+
+        // Background sync (never blocks tab load!)
+        ensureCloudProfile(currentUser).then((fresh) => {
+          if (!currentUser || !fresh) return;
+          currentProfile = fresh;
+          saveAuthUiCache();
+          renderGlobalNavAuth();
+          syncDirectoryProfile(fresh.brawl_tag || getSavedTag());
+        });
+      } else {
+        currentProfile = null;
+        saveAuthUiCache();
+        if (hadCachedUser) notifyAuthListeners();
+        else renderGlobalNavAuth();
       }
+
       sb.auth.onAuthStateChange(async (_event, session) => {
         const nextUser = session?.user || null;
         currentAccessToken = session?.access_token || "";
@@ -449,8 +865,11 @@ window.BV = (() => {
         currentUser = nextUser;
         if (currentUser) {
           currentProfile = await ensureCloudProfile(currentUser);
+          saveAuthUiCache();
+          syncDirectoryProfile(currentProfile?.brawl_tag || getSavedTag());
         } else {
           currentProfile = null;
+          saveAuthUiCache();
         }
         if (changed) notifyAuthListeners();
         else renderGlobalNavAuth();
@@ -458,8 +877,8 @@ window.BV = (() => {
     } catch {
       currentUser = null;
       currentProfile = null;
+      saveAuthUiCache();
     }
-    notifyAuthListeners();
     return { user: currentUser, profile: currentProfile };
   })();
 
@@ -589,6 +1008,8 @@ window.BV = (() => {
     signInWithGoogle,
     signOut,
     onAuthChange,
+    openUserProfileModal,
+    openFriendsModal,
     renderAiAuthGate,
     apiFetch,
     fetchAiUsage,

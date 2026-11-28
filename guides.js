@@ -474,8 +474,10 @@ function openReadModal(guide) {
         </div>
         <h2 class="guide-modal-title">${BV.esc(censorDisplay(guide.title))}</h2>
         <div class="guide-author-line">
-          ${guide.author_avatar ? `<img src="${BV.esc(guide.author_avatar)}" alt="" class="mini-avatar" referrerpolicy="no-referrer" />` : ""}
-          <span>Written by <strong>${BV.esc(censorDisplay(guide.author_name))}</strong> • ${timeAgo(guide.created_at)}</span>
+          <button type="button" class="bv-author-trigger" data-view-uid="${BV.esc(guide.author_id)}" data-view-name="${BV.esc(censorDisplay(guide.author_name))}" data-view-avatar="${BV.esc(guide.author_avatar || "")}">
+            ${guide.author_avatar ? `<img src="${BV.esc(guide.author_avatar)}" alt="" class="mini-avatar" referrerpolicy="no-referrer" />` : ""}
+            <span>Written by <strong>${BV.esc(censorDisplay(guide.author_name))}</strong> • ${timeAgo(guide.created_at)}</span>
+          </button>
         </div>
       </div>
       ${mapImg ? `<img src="${mapImg}" alt="${BV.esc(guide.map)}" class="guide-modal-map" onerror="this.style.display='none'" />` : ""}
@@ -518,6 +520,13 @@ function openReadModal(guide) {
   if (banBtn) {
     banBtn.addEventListener("click", () => adminBanAuthor(guide.author_id, guide.author_name));
   }
+  content.querySelector("[data-view-uid]")?.addEventListener("click", (e) => {
+    const b = e.currentTarget;
+    BV.openUserProfileModal(b.dataset.viewUid, {
+      display_name: b.dataset.viewName,
+      avatar_url: b.dataset.viewAvatar,
+    });
+  });
 
   modal.classList.remove("hidden");
 }
