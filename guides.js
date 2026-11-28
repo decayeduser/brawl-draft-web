@@ -426,14 +426,60 @@ function updateGuidesStatsStrip(filteredCount) {
   const strip = document.getElementById("guides-stats-strip");
   if (!strip) return;
   const total = GUIDES_STATE.guides.length;
-  const totalVotes = GUIDES_STATE.guides.reduce((sum, g) => sum + (g.upvotes_count || 0), 0);
-  const uniqueBrawlers = new Set(GUIDES_STATE.guides.map((g) => g.brawler).filter(Boolean)).size;
-  strip.innerHTML = `
-    <span class="gstat-pill">📚 <strong>${total}</strong> Guides</span>
-    <span class="gstat-pill">▲ <strong>${totalVotes}</strong> Community Votes</span>
-    <span class="gstat-pill">🥊 <strong>${uniqueBrawlers}</strong> Brawlers Covered</span>
-    ${filteredCount !== total ? `<span class="gstat-pill gstat-active">Showing ${filteredCount} matching</span>` : ""}
+  strip.textContent =
+    filteredCount !== total
+      ? `Showing ${filteredCount} of ${total} guides`
+      : `${total} community guide${total === 1 ? "" : "s"}`;
+}
+
+function renderBrawlerHub() {
+  const hub = document.getElementById("guides-brawler-hub");
+  if (!hub) return;
+
+  const counts = new Map();
+  const ids = new Map();
+  GUIDES_STATE.guides.forEach((g) => {
+    const nm = g.brawler || "GENERAL";
+    counts.set(nm, (counts.get(nm) || 0) + 1);
+    if (g.brawler_id && !ids.has(nm)) ids.set(nm, g.brawler_id);
+  });
+
+  const sorted = Array.from(counts.entries()).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+
+  const allActive = !GUIDES_STATE.brawlerFilter;
+  let html = `
+    <button type="button" class="gbh-tile gbh-all ${allActive ? "active" : ""}" data-hub-brawler="">
+      <span class="gbh-all-icon">★</span>
+      <span class="gbh-name">All</span>
+      <span class="gbh-cnt">${GUIDES_STATE.guides.length}</span>
+    </button>
   `;
+
+  sorted.forEach(([name, count]) => {
+    const bid = ids.get(name) || 0;
+    const img = bid ? BV.resolvePortraitUrl("", bid) : "";
+    const active = GUIDES_STATE.brawlerFilter === name;
+    html += `
+      <button type="button" class="gbh-tile ${active ? "active" : ""}" data-hub-brawler="${BV.esc(name)}" title="${BV.esc(name)} (${count})">
+        ${
+          img
+            ? `<img src="${img}" alt="${BV.esc(name)}" loading="lazy" onerror="this.src='https://cdn.brawlify.com/brawlers/borderless/${bid}.png'" />`
+            : `<span class="gbh-all-icon">🥊</span>`
+        }
+        <span class="gbh-name">${BV.esc(name)}</span>
+        <span class="gbh-cnt">${count}</span>
+      </button>
+    `;
+  });
+
+  hub.innerHTML = html;
+  hub.querySelectorAll("[data-hub-brawler]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const next = btn.dataset.hubBrawler || "";
+      GUIDES_STATE.brawlerFilter = GUIDES_STATE.brawlerFilter === next ? "" : next;
+      renderGuides();
+    });
+  });
 }
 
 function openReadModal(guide) {
@@ -535,16 +581,17 @@ function renderGuides() {
   const grid = document.getElementById("guides-grid");
   if (!sb) return;
 
+  renderBrawlerHub();
   const list = getFilteredGuides();
   updateGuidesStatsStrip(list.length);
 
   if (!list.length) {
     grid.innerHTML = `
       <div class="empty-card guides-empty-v2">
-        <div style="font-size:28px;margin-bottom:6px;">📖</div>
-        <strong>No match guides match this filter yet.</strong>
+        <div style="font-size:26px;margin-bottom:6px;">📖</div>
+        <strong>No guides match this filter yet.</strong>
         <p class="muted-tag" style="margin:6px 0 0;">
-          ${GUIDES_STATE.user ? "Be the first to share your Ranked strategy — click <strong>+ Write Guide</strong> above!" : "Sign in with Google to publish the first guide for this matchup!"}
+          ${GUIDES_STATE.user ? "Click <strong>+ Write Guide</strong> above to publish the first one!" : "Sign in with Google to write the first guide!"}
         </p>
       </div>
     `;
@@ -555,65 +602,57 @@ function renderGuides() {
   list.forEach((g) => {
     const voted = GUIDES_STATE.myVotes.has(g.id);
     const portrait = g.brawler_id ? BV.resolvePortraitUrl("", g.brawler_id) : "";
-    const mapThumb = g.map && g.map !== "Any Map" ? BV.resolveMapUrl(g.map) : "";
     const mv = getModeVisual(g.mode);
     const cleanBody = censorDisplay(g.body);
-    const preview = cleanBody.length > 165 ? `${cleanBody.slice(0, 165).trim()}…` : cleanBody;
+    const preview = cleanBody.length > 140 ? `${cleanBody.slice(0, 140).trim()}…` : cleanBody;
+    const hasBuild = Boolean(g.star_power || g.gadget || g.gears);
 
-    const card = document.createElement("article");
-    card.className = "guide-card-v2";
-    card.style.setProperty("--mode-accent", mv.accent);
-    card.innerHTML = `
-      <div class="gc2-accent-bar"></div>
-      <div class="gc2-head">
-        <div class="gc2-portrait-wrap">
-          ${portrait ? `<img src="${portrait}" alt="${BV.esc(g.brawler)}" class="gc2-portrait" loading="lazy" decoding="async" onerror="this.src='https://cdn.brawlify.com/brawlers/borderless/${g.brawler_id}.png'" />` : `<div class="gc2-portrait gc2-portrait-fallback">${mv.icon}</div>`}
-        </div>
-        <div class="gc2-meta">
-          <div class="gc2-badges">
-            <span class="gc2-badge gc2-brawler">${BV.esc(g.brawler)}</span>
-            <span class="gc2-badge gc2-mode">${mv.icon} ${BV.esc(mv.label)}</span>
-            <span class="gc2-badge gc2-map">${BV.esc(g.map || "Any Map")}</span>
-          </div>
-          <h3 class="gc2-title">${BV.esc(censorDisplay(g.title))}</h3>
-        </div>
-        ${mapThumb ? `<img src="${mapThumb}" alt="${BV.esc(g.map)}" class="gc2-map-thumb" loading="lazy" decoding="async" onerror="this.style.display='none'" />` : ""}
-        <button type="button" class="gc2-upvote ${voted ? "voted" : ""}" data-id="${BV.esc(g.id)}" title="Upvote guide">
-          <span class="gc2-up-arrow">▲</span>
-          <strong>${g.upvotes_count || 0}</strong>
-        </button>
+    const row = document.createElement("article");
+    row.className = "guide-row-v3";
+    row.style.setProperty("--mode-accent", mv.accent);
+    row.innerHTML = `
+      <button type="button" class="gr3-vote ${voted ? "voted" : ""}" data-id="${BV.esc(g.id)}" title="Upvote">
+        <span>▲</span>
+        <strong>${g.upvotes_count || 0}</strong>
+      </button>
+
+      <div class="gr3-portrait-box">
+        ${
+          portrait
+            ? `<img src="${portrait}" alt="${BV.esc(g.brawler)}" class="gr3-portrait" loading="lazy" decoding="async" onerror="this.src='https://cdn.brawlify.com/brawlers/borderless/${g.brawler_id}.png'" />`
+            : `<div class="gr3-portrait gr3-portrait-fb">${mv.icon}</div>`
+        }
       </div>
 
-      ${
-        g.star_power || g.gadget || g.gears
-          ? `<div class="gc2-build-strip">
-              ${g.star_power ? `<span class="gc2-build-pill bp-sp">★ ${BV.esc(censorDisplay(g.star_power))}</span>` : ""}
-              ${g.gadget ? `<span class="gc2-build-pill bp-gd">⚙ ${BV.esc(censorDisplay(g.gadget))}</span>` : ""}
-              ${g.gears ? `<span class="gc2-build-pill bp-gr">⛨ ${BV.esc(censorDisplay(g.gears))}</span>` : ""}
-            </div>`
-          : ""
-      }
-
-      <p class="gc2-preview">${BV.esc(preview)}</p>
-
-      <div class="gc2-foot">
-        <div class="guide-author-line">
-          ${g.author_avatar ? `<img src="${BV.esc(g.author_avatar)}" alt="" class="mini-avatar" referrerpolicy="no-referrer" />` : ""}
-          <span><strong>${BV.esc(censorDisplay(g.author_name))}</strong> • ${timeAgo(g.created_at)}</span>
+      <div class="gr3-main">
+        <h3 class="gr3-title">${BV.esc(censorDisplay(g.title))}</h3>
+        <div class="gr3-meta-line">
+          <span class="gr3-brawler-txt">${BV.esc(g.brawler)}</span>
+          <span>•</span>
+          <span>${mv.icon} ${BV.esc(mv.label)}</span>
+          ${g.map && g.map !== "Any Map" ? `<span>•</span><span>${BV.esc(g.map)}</span>` : ""}
+          <span>•</span>
+          <span class="gr3-author-inline">${BV.esc(censorDisplay(g.author_name))}</span>
+          <span>•</span>
+          <span>${timeAgo(g.created_at)}</span>
         </div>
-        <button type="button" class="gc2-read-btn">Read Guide →</button>
+        <p class="gr3-preview">${BV.esc(preview)}</p>
+      </div>
+
+      <div class="gr3-right">
+        ${hasBuild ? `<span class="gr3-build-tag">★ Build</span>` : ""}
+        <span class="gr3-arrow" aria-hidden="true">→</span>
       </div>
     `;
 
-    card.querySelector(".gc2-upvote").addEventListener("click", (e) => {
+    row.querySelector(".gr3-vote").addEventListener("click", (e) => {
       e.stopPropagation();
       toggleUpvote(g.id);
     });
-    card.querySelector(".gc2-read-btn").addEventListener("click", () => openReadModal(g));
-    card.addEventListener("click", (e) => {
+    row.addEventListener("click", (e) => {
       if (!e.target.closest("button")) openReadModal(g);
     });
-    grid.appendChild(card);
+    grid.appendChild(row);
   });
 }
 

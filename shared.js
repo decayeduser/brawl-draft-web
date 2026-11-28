@@ -303,7 +303,7 @@ window.BV = (() => {
     { href: "/tierlist/", label: "Tier List" },
     { href: "/counters/", label: "Counter Picker" },
     { href: "/training/", label: "Personal Training" },
-    { href: "/guides/", label: "Match Guides" },
+    { href: "/guides/", label: "Guides" },
     { href: "/lookup/", label: "Player/Clan Lookup" },
   ];
 
@@ -377,6 +377,13 @@ window.BV = (() => {
             <button type="submit" id="bv-acct-save-btn" class="btn btn-gold btn-sm">Save ID</button>
           </form>
           <div id="bv-acct-status" class="acct-status hidden"></div>
+          <div id="bv-verify-box" class="bv-verify-box" style="margin-top:10px;">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+              <span class="acct-hint" style="margin:0;">Prove ownership of your #TAG to earn the <strong>✓ VERIFIED PLAYER</strong> badge.</span>
+              <button type="button" id="bv-start-verify-btn" class="btn btn-ghost btn-sm" style="border-color:rgba(46,229,157,0.45);color:var(--green);">✓ Verify #TAG</button>
+            </div>
+            <div id="bv-verify-challenge" class="hidden" style="margin-top:10px;"></div>
+          </div>
         </div>
 
         <div class="acct-quick-links">
@@ -404,6 +411,74 @@ window.BV = (() => {
       modal.classList.add("hidden");
       openFriendsModal("friends");
     });
+
+    // Profile Icon #TAG Verification flow
+    const verifyStartBtn = document.getElementById("bv-start-verify-btn");
+    const verifyChallengeEl = document.getElementById("bv-verify-challenge");
+    if (verifyStartBtn && verifyChallengeEl) {
+      verifyStartBtn.addEventListener("click", async () => {
+        const tagInput = document.getElementById("bv-acct-tag-input");
+        const norm = normalizeTag(tagInput?.value || getSavedTag());
+        if (!norm || norm.length < 4) {
+          verifyChallengeEl.className = "acct-status acct-err";
+          verifyChallengeEl.textContent = "Enter and save your Brawl Stars #TAG above first.";
+          return;
+        }
+        verifyStartBtn.disabled = true;
+        verifyStartBtn.textContent = "Starting...";
+        verifyChallengeEl.className = "bv-verify-card";
+        verifyChallengeEl.innerHTML = `<div class="muted-tag">Generating your starter Profile Icon challenge...</div>`;
+        try {
+          const ch = await apiFetch("/api/v1/verify-tag/start", {
+            method: "POST",
+            body: JSON.stringify({ tag: norm }),
+          });
+          verifyChallengeEl.innerHTML = `
+            <div class="bv-vc-row">
+              <img src="${esc(ch.required_icon_url)}" alt="${esc(ch.required_icon_name)}" class="bv-vc-icon" />
+              <div style="flex:1;min-width:0;">
+                <div style="font-size:12.5px;font-weight:800;color:#fff;">Set Profile Icon to: <span class="gold-text">${esc(ch.required_icon_name)}</span></div>
+                <div class="muted-tag" style="margin-top:3px;">1. Open Brawl Stars → tap your Profile Icon<br/>2. Pick this free starter icon<br/>3. Come back &amp; tap <strong>Check &amp; Verify</strong> (you can switch it back right after!)</div>
+              </div>
+            </div>
+            <div style="display:flex;gap:8px;margin-top:10px;align-items:center;flex-wrap:wrap;">
+              <button type="button" id="bv-confirm-verify-btn" class="btn btn-gold btn-sm">✓ Check &amp; Verify</button>
+              <span id="bv-verify-msg" class="muted-tag"></span>
+            </div>
+          `;
+          const confirmBtn = document.getElementById("bv-confirm-verify-btn");
+          const msgEl = document.getElementById("bv-verify-msg");
+          confirmBtn?.addEventListener("click", async () => {
+            confirmBtn.disabled = true;
+            confirmBtn.textContent = "Checking...";
+            msgEl.textContent = "";
+            try {
+              const res = await apiFetch("/api/v1/verify-tag/confirm", { method: "POST" });
+              if (res.verified) {
+                setSavedTag(ch.tag, false);
+                verifyChallengeEl.className = "acct-status acct-ok";
+                verifyChallengeEl.textContent = `✓ ${res.message}`;
+                verifyStartBtn.textContent = "✓ Verified";
+              } else {
+                msgEl.textContent = res.message || "Icon not updated yet — wait ~30s and try again.";
+                confirmBtn.disabled = false;
+                confirmBtn.textContent = "Check Again";
+              }
+            } catch (e2) {
+              msgEl.textContent = e2.message || "Verification check failed.";
+              confirmBtn.disabled = false;
+              confirmBtn.textContent = "Check Again";
+            }
+          });
+        } catch (err) {
+          verifyChallengeEl.className = "acct-status acct-err";
+          verifyChallengeEl.textContent = err.message || "Could not start verification.";
+        } finally {
+          verifyStartBtn.disabled = false;
+          if (verifyStartBtn.textContent === "Starting...") verifyStartBtn.textContent = "✓ Verify #TAG";
+        }
+      });
+    }
 
     document.getElementById("bv-acct-tag-form").addEventListener("submit", async (e) => {
       e.preventDefault();

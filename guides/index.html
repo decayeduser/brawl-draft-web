@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#0b0f26" />
-  <title>Match Guides • BrawlVault</title>
+  <title>Guides • BrawlVault</title>
   <!-- BrawlVault SEO & Social Previews -->
   <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   <link rel="canonical" href="https://brawlvault.online/guides/" />
@@ -25,7 +25,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/styles.css?v=41" />
+  <link rel="stylesheet" href="/styles.css?v=42" />
 </head>
 <body>
   <div class="app-shell">
@@ -41,24 +41,17 @@
         <a href="/tierlist/" class="nav-link">Tier List</a>
         <a href="/counters/" class="nav-link">Counter Picker</a>
         <a href="/training/" class="nav-link">Personal Training</a>
-        <a href="/guides/" class="nav-link active" aria-current="page">Match Guides</a>
+        <a href="/guides/" class="nav-link active" aria-current="page">Guides</a>
         <a href="/lookup/" class="nav-link">Player/Clan Lookup</a>
       </div>
     </nav>
 
-    <!-- Reworked Guides Hero Banner -->
-    <header class="guides-hero-v2">
-      <div class="guides-hero-main">
-        <div class="guides-eyebrow">✦ COMMUNITY PLAYBOOK</div>
-        <h1 class="brawl-title guides-hero-title">MATCH GUIDES</h1>
-        <p class="guides-hero-sub">
-          Ranked brawler builds, lane setups, synergies, and map-specific win conditions voted on by the BrawlVault community.
-        </p>
-        <div id="guides-stats-strip" class="guides-stats-strip">
-          <span class="gstat-pill">📚 Loading guides…</span>
-        </div>
+    <!-- Clean Compact Guides Header -->
+    <header class="guides-header-v3">
+      <div class="guides-header-left">
+        <h1 class="brawl-title guides-title-v3">GUIDES</h1>
+        <p class="guides-sub-v3">Community Ranked builds, lane setups &amp; matchups — pick a brawler or browse the feed.</p>
       </div>
-
       <div id="guides-auth-bar" class="guides-auth-bar guides-auth-v2">
         <button type="button" id="google-signin-btn" class="btn btn-google">
           <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true">
@@ -72,44 +65,51 @@
       </div>
     </header>
 
-    <!-- Reworked Visual Mode Chips + Filter Toolbar -->
-    <section class="guides-toolbar-v2">
-      <div id="guides-mode-chips" class="guides-mode-chips" role="tablist" aria-label="Filter by mode">
-        <button type="button" class="mode-chip-btn active" data-mode="">✦ All Modes</button>
-        <button type="button" class="mode-chip-btn" data-mode="gemGrab">💎 Gem Grab</button>
-        <button type="button" class="mode-chip-btn" data-mode="brawlBall">⚽ Brawl Ball</button>
-        <button type="button" class="mode-chip-btn" data-mode="heist">💰 Heist</button>
-        <button type="button" class="mode-chip-btn" data-mode="bounty">⭐ Bounty</button>
-        <button type="button" class="mode-chip-btn" data-mode="hotZone">🔥 Hot Zone</button>
-        <button type="button" class="mode-chip-btn" data-mode="knockout">💀 Knockout</button>
+    <!-- Brawler-First Hub Strip (Option #2) -->
+    <section class="guides-brawler-hub-wrap">
+      <div class="gbh-head">
+        <span class="gbh-label">BROWSE BY BRAWLER</span>
+        <span id="guides-stats-strip" class="muted-tag">Loading guides...</span>
+      </div>
+      <div id="guides-brawler-hub" class="guides-brawler-hub"></div>
+    </section>
+
+    <!-- Clean Minimal Filter Bar -->
+    <section class="guides-bar-v3 guides-filter-bar">
+      <div class="guides-bar-left">
+        <div class="filter-pills">
+          <button type="button" class="filter-pill active" data-sort="top">🔥 Top</button>
+          <button type="button" class="filter-pill" data-sort="new">🕒 New</button>
+          <button type="button" id="filter-mine-btn" class="filter-pill hidden" data-sort="mine">★ Mine</button>
+        </div>
+        <div id="guides-mode-chips" class="guides-mode-chips" role="tablist" aria-label="Filter by mode">
+          <button type="button" class="mode-chip-btn active" data-mode="">All</button>
+          <button type="button" class="mode-chip-btn" data-mode="gemGrab">💎 Gem</button>
+          <button type="button" class="mode-chip-btn" data-mode="brawlBall">⚽ Ball</button>
+          <button type="button" class="mode-chip-btn" data-mode="heist">💰 Heist</button>
+          <button type="button" class="mode-chip-btn" data-mode="bounty">⭐ Bounty</button>
+          <button type="button" class="mode-chip-btn" data-mode="hotZone">🔥 Zone</button>
+          <button type="button" class="mode-chip-btn" data-mode="knockout">💀 KO</button>
+        </div>
       </div>
 
-      <div class="guides-toolbar-row guides-filter-bar">
-        <div class="filter-pills">
-          <button type="button" class="filter-pill active" data-sort="top">🔥 Top Voted</button>
-          <button type="button" class="filter-pill" data-sort="new">🕒 Newest</button>
-          <button type="button" id="filter-mine-btn" class="filter-pill hidden" data-sort="mine">★ My Guides</button>
-        </div>
-
-        <div class="guides-selects">
-          <select id="guide-filter-brawler" class="select-input">
-            <option value="">All Brawlers</option>
-          </select>
-
-          <input
-            type="search"
-            id="guide-search"
-            class="search-input"
-            placeholder="Search guides, maps, builds..."
-          />
-        </div>
+      <div class="guides-bar-right">
+        <select id="guide-filter-brawler" class="select-input hidden" aria-hidden="true">
+          <option value="">All Brawlers</option>
+        </select>
+        <input
+          type="search"
+          id="guide-search"
+          class="search-input guides-search-v3"
+          placeholder="Search title, brawler, map..."
+        />
       </div>
     </section>
 
-    <!-- Guides List -->
+    <!-- Clean Playbook Feed (Option #1) -->
     <div id="guides-ban-banner" class="empty-card error-card hidden" style="margin-bottom:12px;"></div>
-    <section id="guides-grid" class="guides-grid guides-grid-v2">
-      <div class="empty-card">Loading community guides...</div>
+    <section id="guides-grid" class="guides-feed-v3">
+      <div class="empty-card">Loading guides...</div>
     </section>
 
     <!-- Admin Ban Management Modal (Backend-verified Admins Only) -->
@@ -233,7 +233,7 @@
   </div>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="/shared.js?v=36"></script>
-  <script src="/guides.js?v=27"></script>
+  <script src="/shared.js?v=37"></script>
+  <script src="/guides.js?v=28"></script>
 </body>
 </html>
