@@ -5518,3 +5518,469 @@ button.nav-user-pill:hover {
   0%, 100% { transform: scale(0.8); opacity: 0.45; }
   50% { transform: scale(1.2); opacity: 1; }
 }
+
+/* ============================================================================
+   COMPLETE PHONE & MOBILE UI REWORK (<= 768px & <= 520px)
+   Covers every page: Home, Drafting, Tier List, Counters, Training/Coach,
+   Match Guides, Player/Clan Lookup, Nav, and all Modals.
+   ============================================================================ */
+html, body {
+  max-width: 100%;
+  overflow-x: clip;
+}
+.app-shell,
+.panel,
+.page-header-card,
+.modal-card {
+  min-width: 0;
+  max-width: 100%;
+}
+
+@media (max-width: 768px) {
+  /* Global spacing & prevent iOS zoom on inputs */
+  .app-shell {
+    padding: 8px 10px calc(24px + env(safe-area-inset-bottom, 0px));
+    gap: 10px;
+  }
+  input, select, textarea, .search-input, .select-input {
+    font-size: 16px !important;
+    max-width: 100%;
+    min-width: 0;
+  }
+  .panel,
+  .page-header-card {
+    padding: 14px 12px;
+    border-radius: 14px;
+  }
+  .page-header-card {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+  }
+  .page-title {
+    font-size: clamp(22px, 6.5vw, 28px);
+    line-height: 1.1;
+  }
+  .page-sub {
+    font-size: 13px;
+    line-height: 1.45;
+  }
+
+  /* Site Nav: Brand + Account on row 1, clean swipeable page pills on row 2 */
+  .site-nav {
+    padding: 8px 10px;
+    gap: 8px;
+    border-radius: 14px;
+  }
+  .nav-logo {
+    font-size: 15px;
+  }
+  .nav-auth-slot {
+    max-width: 52%;
+  }
+  .nav-auth-slot .btn,
+  .nav-user-pill {
+    padding: 6px 10px;
+    font-size: 12px;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .nav-links {
+    display: flex !important;
+    flex-wrap: nowrap !important;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    gap: 6px;
+    padding: 8px 2px 2px;
+    margin: 0 -2px;
+  }
+  .nav-links::-webkit-scrollbar { display: none; }
+  .nav-link {
+    padding: 8px 12px;
+    font-size: 12.5px;
+    min-height: 36px;
+    display: inline-flex;
+    align-items: center;
+  }
+
+  /* Home Command Center */
+  .home-cmd-hero {
+    grid-template-columns: 1fr !important;
+    padding: 16px 14px;
+    gap: 14px;
+  }
+  .home-cmd-actions {
+    width: 100%;
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+  .home-cmd-actions .btn,
+  .home-cmd-actions a.btn {
+    width: 100%;
+    justify-content: center;
+    text-align: center;
+    min-height: 44px;
+  }
+  .home-grid,
+  .rotation-grid {
+    grid-template-columns: minmax(0, 1fr) !important;
+    gap: 10px;
+  }
+  .rot-card {
+    padding: 12px;
+  }
+
+  /* Drafting Page: Controls, Win Prob Bar, Assign Tabs, Rec Cards */
+  .brand-row {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+  .brand-row > div:last-child {
+    display: grid !important;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+    width: 100%;
+  }
+  .brand-row > div:last-child .btn {
+    width: 100%;
+    justify-content: center;
+    padding: 8px 6px;
+    font-size: 11.5px;
+    min-height: 38px;
+  }
+  .controls-bar {
+    grid-template-columns: 1fr 1fr !important;
+    gap: 8px;
+  }
+  .control-fp {
+    grid-column: 1 / -1;
+  }
+  .control-fp .btn {
+    width: 100%;
+    min-height: 42px;
+  }
+  .winprob-head {
+    display: grid !important;
+    grid-template-columns: 1fr 1fr;
+    row-gap: 4px;
+    align-items: center;
+  }
+  .winprob-head .wp-blue { justify-self: start; }
+  .winprob-head .wp-red { justify-self: end; }
+  .winprob-head .wp-verdict {
+    grid-column: 1 / -1;
+    order: 3;
+    text-align: center;
+    font-size: 10.5px;
+    white-space: normal;
+  }
+  .snake-steps,
+  .ban-slots {
+    gap: 4px;
+  }
+  .assign-mode-tabs {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 6px;
+  }
+  .assign-mode-tabs button {
+    min-height: 40px;
+    font-size: 12px;
+  }
+  .brawler-grid {
+    grid-template-columns: repeat(auto-fill, minmax(74px, 1fr)) !important;
+    gap: 6px;
+  }
+  .rec-card {
+    padding: 12px;
+  }
+  .rec-top-row,
+  .rec-head {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .rec-pick-btn {
+    width: 100%;
+    min-height: 42px;
+    justify-content: center;
+  }
+
+  /* Tier List & Counter Picker */
+  .tier-row {
+    grid-template-columns: 1fr !important;
+    gap: 8px;
+  }
+  .tier-label-box,
+  .tier-badge-col {
+    min-height: 36px;
+    padding: 6px 12px;
+    border-radius: 10px;
+    justify-content: flex-start;
+  }
+  .cp-controls {
+    width: 100%;
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+  .cp-controls .select-input {
+    min-width: 0 !important;
+    width: 100%;
+  }
+  .cp-grid {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+  .cp-card-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+
+  /* Personal Training & Graphical Vault AI Coach */
+  .training-score-strip {
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+    gap: 6px;
+  }
+  .coaching-header {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+  }
+  .cvd-gauges {
+    grid-template-columns: minmax(0, 1fr) !important;
+    gap: 8px;
+  }
+  .coach-prompt-cards {
+    display: flex !important;
+    flex-wrap: nowrap !important;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    gap: 8px;
+    padding-bottom: 4px;
+  }
+  .coach-prompt-cards::-webkit-scrollbar { display: none; }
+  .coach-prompt-card {
+    flex: 0 0 215px;
+    min-height: 54px;
+  }
+  .coach-composer-v2 {
+    flex-direction: column !important;
+    align-items: stretch !important;
+    gap: 8px;
+  }
+  .coach-composer-v2 .btn {
+    width: 100%;
+    min-height: 44px;
+    justify-content: center;
+  }
+  .ai-coach-card-v2 {
+    padding: 13px 12px;
+  }
+  .ai-mentioned-cards {
+    display: flex;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    padding-bottom: 2px;
+  }
+  .ai-mentioned-cards::-webkit-scrollbar { display: none; }
+  .ai-mb-card {
+    flex: 0 0 auto;
+  }
+  .upgrade-grid,
+  .roadmap-grid {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+
+  /* Match Guides (V2) */
+  .guides-hero-v2 {
+    padding: 16px 14px;
+    gap: 12px;
+  }
+  .guides-auth-v2 {
+    width: 100%;
+    justify-content: flex-start;
+  }
+  .guides-auth-v2 .btn {
+    min-height: 40px;
+  }
+  .guides-toolbar-v2 {
+    padding: 12px;
+    gap: 10px;
+  }
+  .guides-mode-chips {
+    flex-wrap: nowrap !important;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    padding-bottom: 2px;
+  }
+  .guides-mode-chips::-webkit-scrollbar { display: none; }
+  .mode-chip-btn {
+    white-space: nowrap;
+    flex-shrink: 0;
+    min-height: 36px;
+  }
+  .guides-selects {
+    width: 100%;
+    display: grid !important;
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+  .guides-grid,
+  .guides-grid-v2 {
+    grid-template-columns: minmax(0, 1fr) !important;
+    gap: 12px;
+  }
+  .guide-card-v2 {
+    padding: 14px 12px;
+  }
+  .gc2-head {
+    gap: 10px;
+  }
+  .gc2-portrait {
+    width: 48px;
+    height: 48px;
+  }
+  .gc2-map-thumb {
+    width: 40px;
+    height: 52px;
+  }
+  .gc2-title {
+    font-size: 14.5px;
+  }
+  .gc2-foot {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .form-row-3,
+  .form-row-2 {
+    grid-template-columns: minmax(0, 1fr) !important;
+    gap: 10px;
+  }
+  .form-actions {
+    display: grid !important;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  .form-actions .btn {
+    width: 100%;
+    min-height: 42px;
+    justify-content: center;
+  }
+
+  /* Player / Clan Lookup */
+  .lookup-search-stack {
+    min-width: 0 !important;
+    width: 100% !important;
+  }
+  .lookup-type-tabs-3 {
+    width: 100%;
+    gap: 5px;
+  }
+  .lookup-type-btn {
+    padding: 8px 6px;
+    font-size: 12px;
+    min-height: 40px;
+  }
+  .profile-top-row {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+  }
+  .compare-grid,
+  .battle-grid,
+  .rating-breakdown-grid {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+
+  /* Modals: crisp bottom-sheet feel on phones */
+  .modal-backdrop {
+    align-items: flex-end;
+    padding: 8px;
+  }
+  .modal-card,
+  .modal-wide,
+  .acct-modal-card {
+    width: 100% !important;
+    max-width: 100% !important;
+    max-height: 88dvh;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    border-radius: 18px 18px 12px 12px;
+    padding: 16px 14px calc(18px + env(safe-area-inset-bottom, 0px));
+  }
+  .modal-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 8px;
+  }
+  .acct-quick-links {
+    grid-template-columns: 1fr !important;
+    gap: 6px;
+  }
+  .acct-quick-links .btn {
+    width: 100%;
+    justify-content: center;
+    min-height: 40px;
+  }
+  .gmodal-v2-hero {
+    flex-wrap: wrap;
+    padding: 12px;
+  }
+  .guide-modal-footer {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+  .guide-modal-footer .btn {
+    width: 100%;
+    justify-content: center;
+    min-height: 40px;
+  }
+}
+
+@media (max-width: 520px) {
+  /* Allow multi-input rows (like 1v1 Battle or Tag + Search) to wrap cleanly instead of clipping */
+  .tag-input-row {
+    flex-wrap: wrap !important;
+    gap: 8px;
+  }
+  .tag-input-row .tag-field {
+    flex: 1 1 100%;
+    min-width: 0;
+  }
+  .tag-input-row .btn {
+    flex: 1 1 100%;
+    min-height: 42px;
+    justify-content: center;
+  }
+  .player-filter-left {
+    flex-wrap: wrap !important;
+    gap: 6px;
+  }
+  .player-filter-left .tag-compact {
+    flex: 1 1 160px;
+    min-width: 0;
+  }
+  .stats-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 8px;
+  }
+  .stat-tile {
+    padding: 10px 9px;
+  }
+  .stat-tile strong {
+    font-size: 14.5px;
+  }
+  .mobile-teams-bar {
+    gap: 5px;
+    padding: 8px 6px;
+  }
+  .mini-slots {
+    gap: 4px;
+  }
+}
