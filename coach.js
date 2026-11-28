@@ -891,7 +891,12 @@ function renderCoachTabContent() {
   if (!isClub) {
     const brawlers = p.brawlers || [];
     const p11List = brawlers.filter((b) => b.power >= 11);
-    const fullKit11 = p11List.filter((b) => (b.star_powers || 0) >= 1 && (b.gadgets || 0) >= 1 && (b.gears || 0) >= 2).length;
+    const fullKit11 = p11List.filter(
+      (b) =>
+        (Array.isArray(b.star_powers) ? b.star_powers.length : Number(b.star_powers || 0)) >= 1 &&
+        (Array.isArray(b.gadgets) ? b.gadgets.length : Number(b.gadgets || 0)) >= 1 &&
+        (Array.isArray(b.gears) ? b.gears.length : Number(b.gears || 0)) >= 2
+    ).length;
     const kitPct = p11List.length ? Math.round((fullKit11 / p11List.length) * 100) : 0;
     const p11Pct = Math.min(100, Math.round((p11List.length / 30) * 100));
     const bs = p.battle_stats || {};
