@@ -2959,27 +2959,27 @@ function downloadPlayerCardPng(p, rating, verdict) {
     ctx.closePath();
   };
 
-  // Catppuccin Mocha Hyprland card background
+  // Deep OLED Dark card background
   const bg = ctx.createLinearGradient(0, 0, W, H);
-  bg.addColorStop(0, "#11111b");
-  bg.addColorStop(1, "#1e1e2e");
+  bg.addColorStop(0, "#060608");
+  bg.addColorStop(1, "#111116");
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, W, H);
 
   const glow = ctx.createRadialGradient(W - 180, 120, 20, W - 180, 120, 340);
-  glow.addColorStop(0, "rgba(203, 166, 247, 0.16)");
-  glow.addColorStop(1, "rgba(203, 166, 247, 0)");
+  glow.addColorStop(0, "rgba(245, 197, 66, 0.12)");
+  glow.addColorStop(1, "rgba(245, 197, 66, 0)");
   ctx.fillStyle = glow;
   ctx.fillRect(0, 0, W, H);
 
   // Outer border frame
   roundRect(22, 22, W - 44, H - 44, 18);
-  ctx.strokeStyle = "rgba(180, 190, 254, 0.2)";
+  ctx.strokeStyle = "rgba(255, 255, 255, 0.14)";
   ctx.lineWidth = 2;
   ctx.stroke();
 
   // Brand header
-  ctx.fillStyle = "#cba6f7";
+  ctx.fillStyle = "#f5c542";
   ctx.font = "700 16px 'JetBrains Mono', monospace";
   ctx.fillText("★ BRAWLVAULT // PLAYER CARD", 54, 68);
 
