@@ -101,7 +101,7 @@ function syncLv11ToggleUI() {
   toggleBtn.textContent = STATE.lv11Only ? "★ Lv 11 Only: ON" : "★ Lv 11 Only: OFF";
 }
 
-async function loadPlayerForDraft(rawTag, forceRefresh = false) {
+async function loadPlayerForDraft(rawTag, forceRefresh = false, saveToProfile = true) {
   const norm = BV.normalizeTag(rawTag);
   const input = document.getElementById("draft-player-tag");
   const btn = document.getElementById("draft-load-tag-btn");
@@ -114,13 +114,16 @@ async function loadPlayerForDraft(rawTag, forceRefresh = false) {
   statusEl.textContent = `Loading ${norm}...`;
 
   try {
-    BV.setSavedTag(norm);
     const profile = await BV.fetchPlayer(norm, forceRefresh);
-    BV.setCachedProfile(profile);
+    if (saveToProfile) {
+      BV.setSavedTag(norm);
+      BV.setCachedProfile(profile);
+    }
     applyPlayerProfile(profile);
     renderBrawlerGrid();
-    requestRecommendations();
+    if (STATE.brawlers.length) requestRecommendations();
   } catch (err) {
+    applyPlayerProfile(null);
     statusEl.textContent = err.message || "Could not load player profile.";
   } finally {
     btn.disabled = false;
@@ -153,28 +156,36 @@ async function loadMetadata() {
     if (!STATE.mapsByMode[STATE.mode]) {
       STATE.mode = Object.keys(STATE.mapsByMode)[0] || "gemGrab";
     }
-    // Check URL deep-link (?mode=brawlBall&map=Backyard+Bowl) from Live Rotation
+    // Check URL deep-link (?mode=brawlBall&map=Backyard+Bowl or ?map=Shooting+Star)
     const urlParams = new URLSearchParams(window.location.search);
     const qMode = urlParams.get("mode");
     const qMap = urlParams.get("map");
     if (qMode && STATE.mapsByMode[qMode]) {
       STATE.mode = qMode;
+    } else if (qMap) {
+      const matchedMode = Object.keys(STATE.mapsByMode).find((m) =>
+        (STATE.mapsByMode[m] || []).includes(qMap)
+      );
+      if (matchedMode) STATE.mode = matchedMode;
     }
     modeSelect.value = STATE.mode;
-    populateMapsForMode();
-    if (qMap && (STATE.mapsByMode[STATE.mode] || []).includes(qMap)) {
-      STATE.map = qMap;
-      document.getElementById("map-select").value = qMap;
-    }
+    populateMapsForMode(qMap || "");
 
-    // Restore shared draft state (?fp=0&bans=A,B&blue=C,D&red=E,F)
+    // Restore shared draft state (?fp=0&bans=A,B&blue=C,D&red=E,F) with deduplication
     const knownNames = new Set(STATE.brawlers.map((b) => b.name.toUpperCase()));
-    const parseList = (param, maxLen) =>
-      (urlParams.get(param) || "")
-        .split(",")
-        .map((s) => s.trim().toUpperCase())
-        .filter((s) => s && knownNames.has(s))
-        .slice(0, maxLen);
+    const seenShared = new Set();
+    const parseList = (param, maxLen) => {
+      const out = [];
+      for (const raw of (urlParams.get(param) || "").split(",")) {
+        const s = raw.trim().toUpperCase();
+        if (s && knownNames.has(s) && !seenShared.has(s)) {
+          seenShared.add(s);
+          out.push(s);
+          if (out.length >= maxLen) break;
+        }
+      }
+      return out;
+    };
 
     const qFp = urlParams.get("fp");
     if (qFp === "0" || qFp === "1") {
@@ -193,6 +204,26 @@ async function loadMetadata() {
     qRed.forEach((b, i) => { STATE.enemyPicks[i] = b; });
     if (qBlue.length || qRed.length) {
       STATE.activeSnakeSlot = findNextEmptySnakeSlot(1);
+    } else if (urlParams.get("demo") === "1") {
+      if (STATE.mapsByMode["gemGrab"]) {
+        STATE.mode = "gemGrab";
+        modeSelect.value = "gemGrab";
+        populateMapsForMode("Hard Rock Mine");
+      }
+      STATE.bans = ["MELODIE", "LILY", null, null, null, null].map((n) => (n && knownNames.has(n) ? n : null));
+      STATE.allyPicks = [knownNames.has("GUS") ? "GUS" : null, null, null];
+      STATE.enemyPicks = [
+        knownNames.has("FRANK") ? "FRANK" : null,
+        knownNames.has("SANDY") ? "SANDY" : null,
+        null,
+      ];
+      STATE.isFirstPickTeam = true;
+      STATE.activeSnakeSlot = findNextEmptySnakeSlot(1);
+      const fpBtn = document.getElementById("first-pick-toggle");
+      if (fpBtn) {
+        fpBtn.textContent = "BLUE 1ST";
+        fpBtn.className = "btn btn-blue";
+      }
     }
 
     const stats = data.stats || {};
@@ -214,7 +245,7 @@ async function loadMetadata() {
   }
 }
 
-function populateMapsForMode() {
+function populateMapsForMode(preferredMap = "") {
   const mapSelect = document.getElementById("map-select");
   mapSelect.innerHTML = "";
   const maps = STATE.mapsByMode[STATE.mode] || [];
@@ -229,7 +260,7 @@ function populateMapsForMode() {
     }
     mapSelect.appendChild(opt);
   });
-  STATE.map = maps[0] || "";
+  STATE.map = preferredMap && maps.includes(preferredMap) ? preferredMap : (maps[0] || "");
   mapSelect.value = STATE.map;
   updateDraftMapPreview();
 }
@@ -300,7 +331,7 @@ function renderTimelineAndBans() {
       const img = document.createElement("img");
       img.src = bObj.portrait;
       img.alt = bObj.name;
-      img.onerror = () => { img.src = bObj.cdnFallback; };
+      img.onerror = () => { img.onerror = null; img.src = bObj.cdnFallback; };
       slotEl.appendChild(img);
     } else {
       const span = document.createElement("span");
@@ -345,7 +376,7 @@ function renderTeamPanels() {
         const img = document.createElement("img");
         img.src = bObj.portrait;
         img.alt = bObj.name;
-        img.onerror = () => { img.src = bObj.cdnFallback; };
+        img.onerror = () => { img.onerror = null; img.src = bObj.cdnFallback; };
         card.appendChild(img);
       } else {
         const empty = document.createElement("div");
@@ -375,6 +406,15 @@ function renderTeamPanels() {
       card.onclick = () => {
         if (picksArr[idx]) {
           picksArr[idx] = null;
+          for (let s = 1; s <= 6; s++) {
+            const m = getSlotMapping(s, STATE.isFirstPickTeam);
+            if (m.team === teamKey && m.teamSlot === idx) {
+              STATE.activeSnakeSlot = s;
+              STATE.assignMode = "auto";
+              syncAssignModeTabs();
+              break;
+            }
+          }
           renderAll();
           requestRecommendations();
         } else {
@@ -398,9 +438,10 @@ function renderTeamPanels() {
   const renderMobileSide = (containerId, teamKey, picksArr) => {
     const el = document.getElementById(containerId);
     el.innerHTML = "";
+    const allPicked = STATE.allyPicks.every(Boolean) && STATE.enemyPicks.every(Boolean);
     picksArr.forEach((bName, idx) => {
       const bObj = getBrawlerByName(bName);
-      const isCurrentTarget = activeMap.team === teamKey && activeMap.teamSlot === idx;
+      const isCurrentTarget = !allPicked && activeMap.team === teamKey && activeMap.teamSlot === idx;
       const slot = document.createElement("div");
       slot.className = `mini-slot ${bObj ? "filled" : ""} ${isCurrentTarget ? "active-target" : ""}`;
       slot.title = bObj ? `${bObj.name} (Tap to clear)` : `${teamKey === "ally" ? "Blue" : "Red"} #${idx + 1}`;
@@ -408,7 +449,7 @@ function renderTeamPanels() {
         const img = document.createElement("img");
         img.src = bObj.portrait;
         img.alt = bObj.name;
-        img.onerror = () => { img.src = bObj.cdnFallback; };
+        img.onerror = () => { img.onerror = null; img.src = bObj.cdnFallback; };
         slot.appendChild(img);
       } else {
         slot.textContent = idx + 1;
@@ -416,6 +457,15 @@ function renderTeamPanels() {
       slot.onclick = () => {
         if (picksArr[idx]) {
           picksArr[idx] = null;
+          for (let s = 1; s <= 6; s++) {
+            const m = getSlotMapping(s, STATE.isFirstPickTeam);
+            if (m.team === teamKey && m.teamSlot === idx) {
+              STATE.activeSnakeSlot = s;
+              STATE.assignMode = "auto";
+              syncAssignModeTabs();
+              break;
+            }
+          }
           renderAll();
           requestRecommendations();
         } else {
@@ -444,6 +494,7 @@ function renderTeamPanels() {
 
 function renderAssignHint() {
   const hint = document.getElementById("assign-hint");
+  const allPicked = STATE.allyPicks.every(Boolean) && STATE.enemyPicks.every(Boolean);
   if (STATE.assignMode === "ban") {
     const count = STATE.bans.filter(Boolean).length;
     hint.innerHTML = `Tap a brawler to <strong>BAN</strong> (${count}/6 used)`;
@@ -451,6 +502,8 @@ function renderAssignHint() {
     hint.innerHTML = `Tap a brawler to assign to <strong>BLUE TEAM</strong>`;
   } else if (STATE.assignMode === "enemy") {
     hint.innerHTML = `Tap a brawler to assign to <strong>RED TEAM</strong>`;
+  } else if (allPicked) {
+    hint.innerHTML = `<strong>3v3 Draft Complete</strong> — tap any picked brawler to swap or click <strong>✦ AI Review</strong>`;
   } else {
     const mapping = getSlotMapping(STATE.activeSnakeSlot, STATE.isFirstPickTeam);
     hint.innerHTML = `Tap a brawler to fill <strong>PICK #${STATE.activeSnakeSlot} (${mapping.label})</strong>`;
@@ -514,15 +567,27 @@ function renderBrawlerGrid() {
 function assignBrawler(brawlerName) {
   if (getTakenMap().has(brawlerName)) return;
 
+  let changed = false;
   if (STATE.assignMode === "ban") {
     const emptyBan = STATE.bans.indexOf(null);
-    if (emptyBan !== -1) STATE.bans[emptyBan] = brawlerName;
+    if (emptyBan !== -1) {
+      STATE.bans[emptyBan] = brawlerName;
+      changed = true;
+    }
   } else if (STATE.assignMode === "ally") {
     const emptyAlly = STATE.allyPicks.indexOf(null);
-    if (emptyAlly !== -1) STATE.allyPicks[emptyAlly] = brawlerName;
+    if (emptyAlly !== -1) {
+      STATE.allyPicks[emptyAlly] = brawlerName;
+      changed = true;
+      STATE.activeSnakeSlot = findNextEmptySnakeSlot(STATE.activeSnakeSlot);
+    }
   } else if (STATE.assignMode === "enemy") {
     const emptyEnemy = STATE.enemyPicks.indexOf(null);
-    if (emptyEnemy !== -1) STATE.enemyPicks[emptyEnemy] = brawlerName;
+    if (emptyEnemy !== -1) {
+      STATE.enemyPicks[emptyEnemy] = brawlerName;
+      changed = true;
+      STATE.activeSnakeSlot = findNextEmptySnakeSlot(STATE.activeSnakeSlot);
+    }
   } else {
     if (STATE.allyPicks.every(Boolean) && STATE.enemyPicks.every(Boolean)) return;
     const mapping = getSlotMapping(STATE.activeSnakeSlot, STATE.isFirstPickTeam);
@@ -531,9 +596,11 @@ function assignBrawler(brawlerName) {
     } else {
       STATE.enemyPicks[mapping.teamSlot] = brawlerName;
     }
+    changed = true;
     STATE.activeSnakeSlot = findNextEmptySnakeSlot(Math.min(6, STATE.activeSnakeSlot + 1));
   }
 
+  if (!changed) return;
   renderAll();
   requestRecommendations();
 }
@@ -585,7 +652,7 @@ function renderRecommendedBans(recBans) {
       const fallbackSrc = `https://cdn.brawlify.com/brawlers/borderless/${b.brawler_id}.png`;
       return `
         <button type="button" class="rec-ban-chip" data-ban-name="${BV.esc(b.brawler)}" ${banSlotsLeft === 0 ? "disabled" : ""} title="${BV.esc(b.reason || "Top map threat")}">
-          <img src="${portraitSrc}" alt="${BV.esc(b.brawler)}" onerror="this.src='${fallbackSrc}'" />
+          <img src="${portraitSrc}" alt="${BV.esc(b.brawler)}" onerror="this.onerror=null;this.src='${fallbackSrc}'" />
           <div class="rbc-info">
             <strong>${BV.esc(b.brawler)}</strong>
             <span>${b.map_win_rate}% WR${b.pick_rate ? ` • ${b.pick_rate}% PR` : ""}</span>
@@ -624,12 +691,17 @@ async function requestRecommendations() {
   const pickingIsAlly = mapping.team === "ally";
   const useLv11Filter = Boolean(STATE.playerProfile && STATE.lv11Only && pickingIsAlly);
 
+  const pickingTeamArr = pickingIsAlly ? STATE.allyPicks : STATE.enemyPicks;
+  const oppTeamArr = pickingIsAlly ? STATE.enemyPicks : STATE.allyPicks;
+  // Exclude the brawler currently sitting in activeSnakeSlot when re-evaluating that slot
+  const activeAllies = pickingTeamArr.filter((b, i) => Boolean(b) && i !== mapping.teamSlot);
+
   const payload = {
     map: STATE.map,
     mode: STATE.mode,
     banned_brawlers: STATE.bans.filter(Boolean),
-    ally_picks: (pickingIsAlly ? STATE.allyPicks : STATE.enemyPicks).filter(Boolean),
-    enemy_picks: (pickingIsAlly ? STATE.enemyPicks : STATE.allyPicks).filter(Boolean),
+    ally_picks: activeAllies,
+    enemy_picks: oppTeamArr.filter(Boolean),
     blue_picks: STATE.allyPicks.filter(Boolean),
     red_picks: STATE.enemyPicks.filter(Boolean),
     blue_is_first_pick: STATE.isFirstPickTeam,
@@ -707,7 +779,7 @@ async function requestRecommendations() {
         </div>
       `;
       document.getElementById("complete-review-btn")?.addEventListener("click", openAiDraftReview);
-      document.getElementById("complete-share-btn")?.addEventListener("click", copyShareDraftLink);
+      document.getElementById("complete-share-btn")?.addEventListener("click", (e) => copyShareDraftLink(e.currentTarget));
       return;
     }
     if (typeof mapMatches === "number") {
@@ -717,7 +789,7 @@ async function requestRecommendations() {
 
     recList.innerHTML = "";
     if (useLv11Filter && STATE.playerLevel11Set.size === 0) {
-      recList.innerHTML = `<div class="empty-state">No Level 11 brawlers found on ${BV.esc(STATE.playerProfile.name)}. Turn off "Lv 11 Only" or check the Upgrade Guide!</div>`;
+      recList.innerHTML = `<div class="empty-state">No Level 11 brawlers found on ${BV.esc(STATE.playerProfile.name)}. Turn off "Lv 11 Only" or open the <a href="/training/?tab=upgrade" style="color:var(--gold);font-weight:700;">Upgrade Guide</a>!</div>`;
       return;
     }
 
@@ -751,7 +823,7 @@ async function requestRecommendations() {
       const img = document.createElement("img");
       img.src = portraitSrc;
       img.alt = rec.brawler;
-      img.onerror = () => { img.src = fallbackSrc; };
+      img.onerror = () => { img.onerror = null; img.src = fallbackSrc; };
 
       const info = document.createElement("div");
       info.className = "rec-info";
@@ -807,7 +879,7 @@ async function requestRecommendations() {
     if (reqId !== latestRequestId) return;
     spinner.classList.add("hidden");
     console.error("Failed to fetch recommendations:", err);
-    recList.innerHTML = `<div class="empty-state">Unable to load recommendations right now. Please try again.</div>`;
+    recList.innerHTML = `<div class="empty-state">${BV.esc(err?.message || "Unable to load recommendations right now. Please try again.")}</div>`;
   }
 }
 
@@ -826,26 +898,45 @@ function setMobileView(view) {
   });
 }
 
+let lastPreviewMapUrl = "";
 function updateDraftMapPreview() {
   const btn = document.getElementById("draft-map-preview-btn");
   const img = document.getElementById("draft-map-thumb");
-  if (!btn || !img || !STATE.map) return;
-  const url = BV.resolveMapUrl(STATE.map);
-  if (!url) {
+  if (!btn || !img) return;
+  if (!STATE.map) {
+    lastPreviewMapUrl = "";
     btn.classList.add("hidden");
     return;
   }
+  const url = BV.resolveMapUrl(STATE.map);
+  if (!url) {
+    lastPreviewMapUrl = "";
+    btn.classList.add("hidden");
+    return;
+  }
+  if (url === lastPreviewMapUrl) {
+    if (img.complete && img.naturalWidth > 0) btn.classList.remove("hidden");
+    return;
+  }
+  lastPreviewMapUrl = url;
   img.onload = () => btn.classList.remove("hidden");
   img.onerror = () => btn.classList.add("hidden");
   img.src = url;
   img.alt = `${STATE.map} map preview`;
+  if (img.complete && img.naturalWidth > 0) btn.classList.remove("hidden");
 }
 
+let draftModalReqId = 0;
+
 function openMapZoomModal() {
+  draftModalReqId++;
   const modal = document.getElementById("draft-review-modal");
+  const eyebrowEl = document.getElementById("draft-review-eyebrow");
   const titleEl = document.getElementById("draft-review-title");
   const bodyEl = document.getElementById("draft-review-body");
   if (!modal || !bodyEl || !STATE.map) return;
+  if (eyebrowEl) eyebrowEl.textContent = "🗺 MAP LAYOUT PREVIEW";
+  modal.setAttribute("aria-label", "Map Layout Preview");
   titleEl.textContent = `${STATE.map} • ${BV.formatMode(STATE.mode)}`;
   bodyEl.innerHTML = `<div style="text-align:center;"><img src="${BV.resolveMapUrl(STATE.map)}" alt="${BV.esc(STATE.map)}" style="max-width:100%;max-height:66vh;border-radius:12px;border:1px solid var(--border);" /></div>`;
   modal.classList.remove("hidden");
@@ -874,9 +965,9 @@ function formatDraftReviewMarkdown(raw) {
       if (inList) { out.push("</ul>"); inList = false; }
       continue;
     }
-    if (/^#{1,3}\s+/.test(t)) {
+    if (/^#{1,4}\s+/.test(t)) {
       if (inList) { out.push("</ul>"); inList = false; }
-      out.push(`<h4 class="ai-coach-h">${fmt(t.replace(/^#{1,3}\s+/, ""))}</h4>`);
+      out.push(`<h4 class="ai-coach-h">${fmt(t.replace(/^#{1,4}\s+/, ""))}</h4>`);
     } else if (/^[-*•]\s+/.test(t) || /^\d+\.\s+/.test(t)) {
       if (!inList) { out.push('<ul class="ai-coach-ul">'); inList = true; }
       out.push(`<li>${fmt(t.replace(/^([-*•]|\d+\.)\s+/, ""))}</li>`);
@@ -890,7 +981,9 @@ function formatDraftReviewMarkdown(raw) {
 }
 
 async function openAiDraftReview() {
+  const myReq = ++draftModalReqId;
   const modal = document.getElementById("draft-review-modal");
+  const eyebrowEl = document.getElementById("draft-review-eyebrow");
   const titleEl = document.getElementById("draft-review-title");
   const bodyEl = document.getElementById("draft-review-body");
   if (!modal || !bodyEl) return;
@@ -899,11 +992,24 @@ async function openAiDraftReview() {
   const red = STATE.enemyPicks.filter(Boolean);
   const bans = STATE.bans.filter(Boolean);
 
+  if (eyebrowEl) eyebrowEl.textContent = "✦ VAULT AI • POST-DRAFT GAMEPLAN";
+  modal.setAttribute("aria-label", "AI Draft Review");
   titleEl.textContent = `${STATE.map} • ${BV.formatMode(STATE.mode)}`;
   modal.classList.remove("hidden");
 
   if (!blue.length && !red.length) {
     bodyEl.innerHTML = `<div class="muted-tag">Pick at least 1 brawler on Blue or Red team first, then click <strong>✦ AI Review</strong> for lane assignments &amp; win conditions.</div>`;
+    return;
+  }
+
+  await BV.authReady;
+  if (myReq !== draftModalReqId) return;
+
+  if (!BV.getAuthUser()) {
+    bodyEl.innerHTML = BV.renderAiAuthGate(
+      "Sign in for Vault AI Draft Review",
+      "Get an instant 15-second pro lane plan, win condition, and counterplay breakdown for your exact 3v3 draft."
+    );
     return;
   }
 
@@ -921,6 +1027,7 @@ async function openAiDraftReview() {
         blue_is_first_pick: STATE.isFirstPickTeam,
       }),
     });
+    if (myReq !== draftModalReqId) return;
     if (res.ai_enabled && res.response) {
       const quotaNote = res.usage ? `<div class="muted-tag" style="margin-top:12px;">AI Quota: ${res.usage.remaining}/${res.usage.limit} left today</div>` : "";
       bodyEl.innerHTML = `${formatDraftReviewMarkdown(res.response)}${quotaNote}`;
@@ -928,12 +1035,20 @@ async function openAiDraftReview() {
       bodyEl.innerHTML = `<div class="muted-tag">${BV.esc(res.message || "Could not generate AI Draft Review right now.")}</div>`;
     }
   } catch (err) {
+    if (myReq !== draftModalReqId) return;
+    if (err?.status === 401) {
+      bodyEl.innerHTML = BV.renderAiAuthGate(
+        "Sign in for Vault AI Draft Review",
+        "Your session expired — sign in with Google to generate your 15-second pro draft breakdown."
+      );
+      return;
+    }
     bodyEl.innerHTML = `<div class="muted-tag">${BV.esc(err.message || "Could not reach AI Draft Review.")}</div>`;
   }
 }
 
-function copyShareDraftLink() {
-  const btn = document.getElementById("share-draft-btn");
+function copyShareDraftLink(triggerBtn = null) {
+  const btn = triggerBtn || document.getElementById("share-draft-btn");
   const params = new URLSearchParams();
   params.set("mode", STATE.mode);
   params.set("map", STATE.map);
@@ -948,9 +1063,12 @@ function copyShareDraftLink() {
   const shareUrl = `${window.location.origin}${window.location.pathname}?${params.toString()}`;
   const done = () => {
     if (!btn) return;
-    const prev = btn.textContent;
+    if (!btn.dataset.origLabel) btn.dataset.origLabel = btn.textContent;
     btn.textContent = "✓ Copied!";
-    setTimeout(() => { btn.textContent = prev; }, 2000);
+    clearTimeout(btn._copyTimer);
+    btn._copyTimer = setTimeout(() => {
+      btn.textContent = btn.dataset.origLabel || "🔗 Share";
+    }, 2000);
   };
   if (navigator.clipboard && navigator.clipboard.writeText) {
     navigator.clipboard.writeText(shareUrl).then(done).catch(() => {
@@ -1002,6 +1120,7 @@ document.addEventListener("DOMContentLoaded", () => {
       btn.textContent = "RED 1ST";
       btn.className = "btn btn-red";
     }
+    STATE.activeSnakeSlot = findNextEmptySnakeSlot(1);
     renderAll();
     requestRecommendations();
   });
@@ -1067,7 +1186,7 @@ document.addEventListener("DOMContentLoaded", () => {
   document.getElementById("draft-demo-pro-btn")?.addEventListener("click", () => {
     const demoTag = BV.DEMO_PRO_TAG || "#9PJC0YYJ0";
     document.getElementById("draft-player-tag").value = demoTag;
-    loadPlayerForDraft(demoTag, false);
+    loadPlayerForDraft(demoTag, false, false);
   });
 
   const savedTag = BV.getSavedTag();
@@ -1076,35 +1195,25 @@ document.addEventListener("DOMContentLoaded", () => {
 
   if (savedTag) {
     document.getElementById("draft-player-tag").value = savedTag;
-    loadPlayerForDraft(savedTag, false);
+    loadPlayerForDraft(savedTag, false, false);
   } else if (isDemoMode) {
     const demoTag = BV.DEMO_PRO_TAG || "#9PJC0YYJ0";
     document.getElementById("draft-player-tag").value = demoTag;
-    loadPlayerForDraft(demoTag, false);
+    loadPlayerForDraft(demoTag, false, false);
   }
 
   BV.onAuthChange(() => {
     const synced = BV.getSavedTag();
     if (synced && (!STATE.playerProfile || BV.normalizeTag(STATE.playerProfile.tag) !== synced)) {
       document.getElementById("draft-player-tag").value = synced;
-      loadPlayerForDraft(synced, false);
+      loadPlayerForDraft(synced, false, false);
+    } else if (!synced && STATE.playerProfile) {
+      document.getElementById("draft-player-tag").value = "";
+      applyPlayerProfile(null);
+      renderBrawlerGrid();
+      if (STATE.brawlers.length) requestRecommendations();
     }
-    requestRecommendations();
   });
 
-  loadMetadata().then(() => {
-    if (isDemoMode && !STATE.allyPicks.some(Boolean) && !STATE.enemyPicks.some(Boolean)) {
-      STATE.mode = "gemGrab";
-      const modeSel = document.getElementById("mode-select");
-      if (modeSel) modeSel.value = "gemGrab";
-      populateMapsForMode("gemGrab", "Hard Rock Mine");
-      STATE.bans = ["MELODIE", "LILY", null, null, null, null];
-      STATE.allyPicks = ["GUS", null, null];
-      STATE.enemyPicks = ["FRANK", "SANDY", null];
-      STATE.blueFirstPick = true;
-      STATE.activeTurn = 4;
-      renderAll();
-      requestRecommendations();
-    }
-  });
+  loadMetadata();
 });

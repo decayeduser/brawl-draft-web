@@ -2,7 +2,10 @@
 // BrawlVault Personal Training Hub (1-on-1 Ranked Training Ground)
 // ============================================================================
 
-const TRAINING_STATS_KEY = "bv_training_draft_quiz_v1";
+function getTrainingStatsStorageKey() {
+  const uid = BV.getAuthUser()?.id || "guest";
+  return `bv_training_draft_quiz_v2:${uid}`;
+}
 
 const TR_STATE = {
   drill: "ai-coach",
@@ -19,9 +22,18 @@ const TR_STATE = {
   sparringLoading: false,
   sparringText: "",
   sparringError: "",
+  sparringNeedsAuth: false,
 };
 
 async function runSparringReview() {
+  await BV.authReady;
+  if (!BV.getAuthUser()) {
+    TR_STATE.sparringNeedsAuth = true;
+    TR_STATE.sparringError = "";
+    renderTrainingWorkspace();
+    return;
+  }
+  TR_STATE.sparringNeedsAuth = false;
   TR_STATE.sparringLoading = true;
   TR_STATE.sparringError = "";
   renderTrainingWorkspace();
@@ -34,13 +46,21 @@ async function runSparringReview() {
       method: "POST",
       body: JSON.stringify({ tag: activeTag }),
     });
+    if (res.usage && typeof COACH_STATE !== "undefined") {
+      COACH_STATE.usage = res.usage;
+      if (typeof updateCoachQuotaBadge === "function") updateCoachQuotaBadge();
+    }
     if (res.ai_enabled && res.response) {
       TR_STATE.sparringText = res.response;
     } else {
       TR_STATE.sparringError = res.message || "Could not generate your Sparring Review right now.";
     }
   } catch (err) {
-    TR_STATE.sparringError = err.message || "Could not reach Vault AI Sparring Review.";
+    if (err?.status === 401) {
+      TR_STATE.sparringNeedsAuth = true;
+    } else {
+      TR_STATE.sparringError = err.message || "Could not reach Vault AI Sparring Review.";
+    }
   } finally {
     TR_STATE.sparringLoading = false;
     renderTrainingWorkspace();
@@ -48,30 +68,30 @@ async function runSparringReview() {
 }
 
 async function syncTrainingStatsFromServer() {
+  TR_STATE.stats = loadTrainingStats();
   try {
     const res = await BV.apiFetch("/api/v1/training/stats");
     if (res && typeof res.total === "number") {
-      if (res.total >= TR_STATE.stats.total) {
-        TR_STATE.stats = {
-          streak: res.streak || 0,
-          best: Math.max(res.best || 0, TR_STATE.stats.best || 0),
-          correct: res.correct || 0,
-          total: res.total || 0,
-        };
-        saveTrainingStats();
-      }
+      TR_STATE.stats = {
+        streak: res.streak || 0,
+        best: Math.max(res.best || 0, TR_STATE.stats.best || 0),
+        correct: res.correct || 0,
+        total: res.total || 0,
+      };
+      saveTrainingStats();
       TR_STATE.recentAttempts = Array.isArray(res.recent_attempts) ? res.recent_attempts : [];
       TR_STATE.weakModes = Array.isArray(res.weak_modes) ? res.weak_modes : [];
-      renderTrainingWorkspace();
+      updateScoreHeader();
+      if (TR_STATE.drill !== "ai-coach") renderTrainingWorkspace();
     }
   } catch {
-    // keep local stats if offline
+    updateScoreHeader();
   }
 }
 
 function loadTrainingStats() {
   try {
-    const raw = localStorage.getItem(TRAINING_STATS_KEY);
+    const raw = localStorage.getItem(getTrainingStatsStorageKey());
     const parsed = raw ? JSON.parse(raw) : {};
     return {
       streak: Number(parsed.streak || 0),
@@ -86,7 +106,7 @@ function loadTrainingStats() {
 
 function saveTrainingStats() {
   try {
-    localStorage.setItem(TRAINING_STATS_KEY, JSON.stringify(TR_STATE.stats));
+    localStorage.setItem(getTrainingStatsStorageKey(), JSON.stringify(TR_STATE.stats));
   } catch {
     // ignore storage errors
   }
@@ -120,7 +140,10 @@ const QUIZ_PHASES = [
   { id: "last", label: "Last Pick (#6)" },
 ];
 
+let quizLoadSeq = 0;
+
 async function loadNextDraftQuestion() {
+  const mySeq = ++quizLoadSeq;
   TR_STATE.loading = true;
   TR_STATE.answered = false;
   TR_STATE.selectedName = null;
@@ -132,12 +155,16 @@ async function loadNextDraftQuestion() {
     if (TR_STATE.phase && TR_STATE.phase !== "all") params.set("phase", TR_STATE.phase);
     const qs = params.toString() ? `?${params.toString()}` : "";
     const q = await BV.apiFetch(`/api/v1/training/draft-quiz${qs}`);
+    if (mySeq !== quizLoadSeq) return;
     TR_STATE.question = q;
   } catch (err) {
+    if (mySeq !== quizLoadSeq) return;
     TR_STATE.question = { error: err.message || "Could not load a verified pro draft right now." };
   } finally {
-    TR_STATE.loading = false;
-    renderTrainingWorkspace();
+    if (mySeq === quizLoadSeq) {
+      TR_STATE.loading = false;
+      renderTrainingWorkspace();
+    }
   }
 }
 
@@ -191,7 +218,7 @@ function handleQuizAnswer(brawlerName) {
 function renderTeamPill(b, sideClass) {
   return `
     <div class="quiz-pick-chip ${sideClass}">
-      <img src="${BV.resolvePortraitUrl(b.portrait, b.id)}" alt="${BV.esc(b.name)}" loading="lazy" decoding="async" onerror="this.src='https://cdn.brawlify.com/brawlers/borderless/${b.id}.png'" />
+      <img src="${BV.resolvePortraitUrl(b.portrait, b.id)}" alt="${BV.esc(b.name)}" loading="lazy" decoding="async" onerror="this.onerror=null;this.src='https://cdn.brawlify.com/brawlers/borderless/${b.id}.png'" />
       <div>
         <strong>${BV.esc(b.name)}</strong>
         <span>${BV.esc(b.class_name || "")}</span>
@@ -238,7 +265,12 @@ function renderTrainingWorkspace() {
         }
 
         ${
-          TR_STATE.sparringLoading
+          TR_STATE.sparringNeedsAuth || !BV.getAuthUser()
+            ? BV.renderAiAuthGate(
+                "Sign in for Vault AI Sparring Review",
+                "Sign in with Google to get personalized 1-on-1 feedback on your recent Brawl Stars match losses and Draft Trainer misses."
+              )
+            : TR_STATE.sparringLoading
             ? `<div class="ai-coach-output"><div class="muted-tag">Analyzing your recent Brawl Stars matches &amp; Draft Trainer log with Vault AI...</div></div>`
             : TR_STATE.sparringError
               ? `<div class="ai-coach-output"><div class="muted-tag">${BV.esc(TR_STATE.sparringError)}</div></div>`
@@ -356,7 +388,7 @@ function renderTrainingWorkspace() {
         : "";
       return `
         <button type="button" class="quiz-option-card ${stateCls}" data-opt="${BV.esc(opt.name)}" ${TR_STATE.answered ? "disabled" : ""}>
-          <img src="${BV.resolvePortraitUrl(opt.portrait, opt.id)}" alt="${BV.esc(opt.name)}" loading="lazy" decoding="async" onerror="this.src='https://cdn.brawlify.com/brawlers/borderless/${opt.id}.png'" />
+          <img src="${BV.resolvePortraitUrl(opt.portrait, opt.id)}" alt="${BV.esc(opt.name)}" loading="lazy" decoding="async" onerror="this.onerror=null;this.src='https://cdn.brawlify.com/brawlers/borderless/${opt.id}.png'" />
           <div class="quiz-opt-info">
             <strong class="quiz-opt-name">${BV.esc(opt.name)}</strong>
             <span class="quiz-opt-cls">${BV.esc(opt.class_name)}</span>
@@ -550,11 +582,18 @@ document.addEventListener("DOMContentLoaded", async () => {
   const qTab = (params.get("tab") || "").toLowerCase();
   if (qTab === "quiz" || qTab === "draft-quiz") {
     setActiveTrainingDrill("draft-quiz");
+  } else if (qTab === "sparring") {
+    setActiveTrainingDrill("sparring");
   } else {
     setActiveTrainingDrill("ai-coach");
   }
 
   await BV.authReady;
   syncTrainingStatsFromServer();
-  BV.onAuthChange(() => syncTrainingStatsFromServer());
+  BV.onAuthChange(() => {
+    TR_STATE.sparringNeedsAuth = false;
+    TR_STATE.sparringText = "";
+    TR_STATE.sparringError = "";
+    syncTrainingStatsFromServer();
+  });
 });

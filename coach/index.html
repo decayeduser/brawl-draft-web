@@ -5,7 +5,7 @@
   <meta http-equiv="refresh" content="0; url=/training/" />
   <title>Redirecting to Personal Training • BrawlVault</title>
   <script>
-    window.location.replace("/training/" + (window.location.search || ""));
+    window.location.replace("/training/" + (window.location.search || "") + (window.location.hash || ""));
   </script>
 </head>
 <body style="background:#09090b;color:#f5f7ff;font-family:system-ui,sans-serif;display:grid;place-items:center;min-height:100vh;">

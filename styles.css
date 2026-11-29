@@ -1,4 +1,5 @@
 :root {
+  color-scheme: dark;
   --bg-0: #090d1f;
   --bg-1: #111734;
   --bg-2: #182047;
@@ -4359,6 +4360,7 @@ button.nav-user-pill:hover {
     position: relative !important;
     top: 0 !important;
     display: flex;
+    flex-direction: row !important;
     flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
@@ -5531,12 +5533,36 @@ html, body {
 .app-shell,
 .panel,
 .page-header-card,
-.modal-card {
+.modal-card,
+.profile-main,
+.bid-ident {
   min-width: 0;
-  max-width: 100%;
+}
+.pb-card {
+  color: var(--text);
+  font-family: inherit;
+}
+.bv-pv-backdrop {
+  z-index: 120 !important;
+}
+.bid-head {
+  flex-wrap: wrap;
+}
+#coach-workspace .lookup-dyn-tabs {
+  position: static !important;
+  top: auto !important;
 }
 
 @media (max-width: 768px) {
+  .app-shell,
+  .panel,
+  .page-header-card,
+  .modal-card {
+    max-width: 100%;
+  }
+  .search-wrap .search-input {
+    padding-right: 34px !important;
+  }
   /* Global spacing & prevent iOS zoom on inputs */
   .app-shell {
     padding: 8px 10px calc(24px + env(safe-area-inset-bottom, 0px));
@@ -5576,13 +5602,19 @@ html, body {
     font-size: 15px;
   }
   .nav-auth-slot {
-    max-width: 52%;
+    max-width: 64%;
+    min-width: 0;
   }
   .nav-auth-slot .btn,
   .nav-user-pill {
     padding: 6px 10px;
     font-size: 12px;
+    min-width: 0;
+    flex: 0 1 auto;
     max-width: 100%;
+    overflow: hidden;
+  }
+  .nav-user-name {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -5698,8 +5730,8 @@ html, body {
   .rec-card {
     padding: 12px;
   }
-  .rec-top-row,
-  .rec-head {
+  .rec-header,
+  .rec-name-row {
     flex-wrap: wrap;
     gap: 8px;
   }
@@ -5714,8 +5746,7 @@ html, body {
     grid-template-columns: 1fr !important;
     gap: 8px;
   }
-  .tier-label-box,
-  .tier-badge-col {
+  .tier-row-label {
     min-height: 36px;
     padding: 6px 12px;
     border-radius: 10px;
@@ -5876,6 +5907,7 @@ html, body {
   /* Player / Clan Lookup */
   .lookup-search-stack {
     min-width: 0 !important;
+    max-width: 100% !important;
     width: 100% !important;
   }
   .lookup-type-tabs-3 {
@@ -5892,10 +5924,12 @@ html, body {
     align-items: flex-start;
     gap: 10px;
   }
-  .compare-grid,
-  .battle-grid,
-  .rating-breakdown-grid {
+  .compare-players-row,
+  .rating-breakdown {
     grid-template-columns: minmax(0, 1fr) !important;
+  }
+  .cmp-table {
+    overflow-x: auto;
   }
 
   /* Modals: crisp bottom-sheet feel on phones */
@@ -6396,17 +6430,29 @@ html, body {
 }
 
 .rec-reason-v2 {
-  display: inline-flex;
+  display: flex;
   align-items: flex-start;
   gap: 5px;
   font-size: 11.5px;
   line-height: 1.38;
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
   color: #dbe4ff;
   background: rgba(255, 201, 40, 0.08);
   border: 1px solid rgba(255, 201, 40, 0.22);
   border-radius: 8px;
   padding: 5px 8px;
   margin: 4px 0 6px;
+}
+@media (max-width: 520px) {
+  .profile-actions {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+  .profile-actions .btn,
+  .profile-actions a.btn {
+    white-space: normal;
+  }
 }
 .rec-why-icon {
   flex-shrink: 0;

@@ -66,7 +66,7 @@ function openBrawlerModal(b) {
       <img
         src="${BV.resolvePortraitUrl(b.portrait, b.id)}"
         alt="${BV.esc(b.name)}"
-        onerror="this.src='https://cdn.brawlify.com/brawlers/borderless/${b.id}.png'"
+        onerror="this.onerror=null;this.src='https://cdn.brawlify.com/brawlers/borderless/${b.id}.png'"
       />
       <div>
         <div class="upgrade-name-line">
@@ -146,7 +146,7 @@ function renderTierRows() {
           src="${BV.resolvePortraitUrl(b.portrait, b.id)}"
           alt="${BV.esc(b.name)}"
           loading="lazy"
-          onerror="this.src='https://cdn.brawlify.com/brawlers/borderless/${b.id}.png'"
+          onerror="this.onerror=null;this.src='https://cdn.brawlify.com/brawlers/borderless/${b.id}.png'"
         />
         <div class="tier-tile-name">${BV.esc(b.name)}</div>
         <div class="tier-tile-stats">${b.win_rate}% • ${b.pick_rate}%</div>
@@ -164,7 +164,10 @@ function renderTierRows() {
   }
 }
 
+let tierReqId = 0;
+
 async function fetchTierList() {
+  const myReq = ++tierReqId;
   const container = document.getElementById("tier-rows");
   container.innerHTML = `<div class="empty-card">Calculating live AI Tier List...</div>`;
   const params = new URLSearchParams();
@@ -174,6 +177,7 @@ async function fetchTierList() {
 
   try {
     const data = await BV.apiFetch(`/api/v1/tierlist${qs}`);
+    if (myReq !== tierReqId) return;
     TIER_STATE.tierData = data;
     const scopeLabel =
       data.map !== "all"
@@ -185,8 +189,30 @@ async function fetchTierList() {
       `${scopeLabel} • Based on ${(data.sample_matches || 0).toLocaleString()} live pro matches • Tap any brawler for build & matchups`;
     renderTierRows();
   } catch (err) {
+    if (myReq !== tierReqId) return;
     container.innerHTML = `<div class="empty-card error-card">${BV.esc(err.message || "Could not load Tier List.")}</div>`;
   }
+}
+
+function refreshTierPlayerLv11() {
+  const savedTag = BV.getSavedTag();
+  const bar = document.getElementById("tier-lv11-bar");
+  if (!savedTag) {
+    TIER_STATE.playerLv11Set = new Set();
+    if (bar) bar.classList.add("hidden");
+    renderTierRows();
+    return;
+  }
+  BV.fetchPlayer(savedTag, false)
+    .then((prof) => {
+      TIER_STATE.playerLv11Set = new Set((prof.power11_brawlers || []).map((n) => n.toUpperCase()));
+      if (bar) {
+        bar.classList.remove("hidden");
+        bar.innerHTML = `★ Highlighting <strong>${BV.esc(prof.name)}</strong>'s <strong>${prof.power11_count} Level 11</strong> brawlers in gold`;
+      }
+      renderTierRows();
+    })
+    .catch(() => {});
 }
 
 document.addEventListener("DOMContentLoaded", async () => {
@@ -212,19 +238,9 @@ document.addEventListener("DOMContentLoaded", async () => {
     renderTierRows();
   });
 
-  // Load saved player's Lv 11 highlight in background
-  const savedTag = BV.getSavedTag();
-  if (savedTag) {
-    BV.fetchPlayer(savedTag, false)
-      .then((prof) => {
-        TIER_STATE.playerLv11Set = new Set((prof.power11_brawlers || []).map((n) => n.toUpperCase()));
-        const bar = document.getElementById("tier-lv11-bar");
-        bar.classList.remove("hidden");
-        bar.innerHTML = `★ Highlighting <strong>${BV.esc(prof.name)}</strong>'s <strong>${prof.power11_count} Level 11</strong> brawlers in gold`;
-        renderTierRows();
-      })
-      .catch(() => {});
-  }
+  // Load saved player's Lv 11 highlight in background and react to account/tag changes
+  refreshTierPlayerLv11();
+  BV.onAuthChange(() => refreshTierPlayerLv11());
 
   // Load mode & map options from metadata
   try {

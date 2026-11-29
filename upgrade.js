@@ -76,7 +76,7 @@ function renderUpgradeCards() {
             src="${BV.resolvePortraitUrl(item.portrait, item.id)}"
             alt="${BV.esc(item.name)}"
             loading="lazy"
-            onerror="this.src='https://cdn.brawlify.com/brawlers/borderless/${item.id}.png'"
+            onerror="this.onerror=null;this.src='https://cdn.brawlify.com/brawlers/borderless/${item.id}.png'"
           />
           <div>
             <div class="upgrade-name-line">

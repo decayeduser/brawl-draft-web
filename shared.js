@@ -90,10 +90,11 @@ window.BV = (() => {
   async function syncTagToCloud(normTag) {
     if (!sb || !currentUser) return;
     try {
-      await sb
+      const { error } = await sb
         .from("profiles")
         .update({ brawl_tag: normTag })
         .eq("id", currentUser.id);
+      if (error) console.warn("Profile tag cloud sync warning:", error.message);
       if (currentProfile) currentProfile.brawl_tag = normTag;
       saveAuthUiCache();
       renderGlobalNavAuth();
@@ -405,7 +406,7 @@ window.BV = (() => {
     document.getElementById("bv-acct-close").addEventListener("click", () => modal.classList.add("hidden"));
     document.getElementById("bv-acct-view-profile")?.addEventListener("click", () => {
       modal.classList.add("hidden");
-      openUserProfileModal(currentUser.id, { display_name: fullName, avatar_url: avatar, brawl_tag: savedTag });
+      openUserProfileModal(currentUser.id, { display_name: fullName, avatar_url: avatar, brawl_tag: getSavedTag() });
     });
     document.getElementById("bv-acct-open-friends")?.addEventListener("click", () => {
       modal.classList.add("hidden");
@@ -455,10 +456,13 @@ window.BV = (() => {
             try {
               const res = await apiFetch("/api/v1/verify-tag/confirm", { method: "POST" });
               if (res.verified) {
-                setSavedTag(ch.tag, false);
+                setSavedTag(ch.tag, true);
+                if (tagInput) tagInput.value = ch.tag;
+                await syncTagToCloud(ch.tag);
                 verifyChallengeEl.className = "acct-status acct-ok";
                 verifyChallengeEl.textContent = `✓ ${res.message}`;
                 verifyStartBtn.textContent = "✓ Verified";
+                notifyAuthListeners();
               } else {
                 msgEl.textContent = res.message || "Icon not updated yet — wait ~30s and try again.";
                 confirmBtn.disabled = false;
@@ -499,7 +503,7 @@ window.BV = (() => {
 
       try {
         const profile = await fetchPlayer(norm, true);
-        setSavedTag(norm);
+        setSavedTag(norm, true);
         setCachedProfile(profile);
         await syncTagToCloud(norm);
         statusEl.className = "acct-status acct-ok";
@@ -517,7 +521,7 @@ window.BV = (() => {
     const clearBtn = document.getElementById("bv-acct-clear-tag");
     if (clearBtn) {
       clearBtn.addEventListener("click", async () => {
-        setSavedTag("");
+        setSavedTag("", true);
         await syncTagToCloud("");
         modal.classList.add("hidden");
         notifyAuthListeners();
@@ -639,13 +643,15 @@ window.BV = (() => {
     return null;
   }
 
+  let activeFriendsRefresh = null;
+
   async function openUserProfileModal(userId, fallbackMeta = null) {
     if (!userId) return;
     let modal = document.getElementById("bv-profile-viewer-modal");
     if (!modal) {
       modal = document.createElement("div");
       modal.id = "bv-profile-viewer-modal";
-      modal.className = "modal-backdrop hidden";
+      modal.className = "modal-backdrop bv-pv-backdrop hidden";
       modal.setAttribute("role", "dialog");
       modal.setAttribute("aria-modal", "true");
       document.body.appendChild(modal);
@@ -740,6 +746,7 @@ window.BV = (() => {
         btn.disabled = true;
         try {
           await handleFriendAction(btn.dataset.friendAct, btn.dataset.uid);
+          if (typeof activeFriendsRefresh === "function") activeFriendsRefresh();
           openUserProfileModal(userId, fallbackMeta);
         } catch (err) {
           alert(err.message || "Could not update friend status.");
@@ -765,8 +772,10 @@ window.BV = (() => {
 
     let activeTab = currentUser ? initialTab : "search";
     let searchQuery = "";
+    let friendsReqId = 0;
 
     async function renderBody() {
+      const myReq = ++friendsReqId;
       const body = modal.querySelector("#bv-friends-body");
       if (!body) return;
 
@@ -774,6 +783,7 @@ window.BV = (() => {
         body.innerHTML = `<div class="muted-tag" style="padding:14px 0;">Searching BrawlVault players...</div>`;
         try {
           const data = await apiFetch(`/api/v1/users/search?q=${encodeURIComponent(searchQuery)}&limit=25`);
+          if (myReq !== friendsReqId) return;
           const users = data.users || [];
           if (!users.length) {
             body.innerHTML = `<div class="empty-card">No BrawlVault users found matching "${esc(searchQuery)}".</div>`;
@@ -782,6 +792,7 @@ window.BV = (() => {
           body.innerHTML = users.map((u) => renderDirectoryUserRow(u)).join("");
           bindUserRows(body);
         } catch (err) {
+          if (myReq !== friendsReqId) return;
           body.innerHTML = `<div class="empty-card error-card">${esc(err.message || "Search failed.")}</div>`;
         }
         return;
@@ -795,6 +806,7 @@ window.BV = (() => {
       body.innerHTML = `<div class="muted-tag" style="padding:14px 0;">Loading your friends...</div>`;
       try {
         const data = await apiFetch("/api/v1/friends");
+        if (myReq !== friendsReqId) return;
         const reqBadge = modal.querySelector("#bv-req-count");
         if (reqBadge) {
           reqBadge.textContent = data.incoming_count ? ` (${data.incoming_count})` : "";
@@ -807,9 +819,13 @@ window.BV = (() => {
         body.innerHTML = list.map((u) => renderDirectoryUserRow(u)).join("");
         bindUserRows(body);
       } catch (err) {
+        if (myReq !== friendsReqId) return;
         body.innerHTML = `<div class="empty-card error-card">${esc(err.message || "Could not load friends.")}</div>`;
       }
     }
+    activeFriendsRefresh = () => {
+      if (!modal.classList.contains("hidden")) renderBody();
+    };
 
     function renderDirectoryUserRow(u) {
       return `
@@ -826,7 +842,7 @@ window.BV = (() => {
             </div>
             ${renderUserBadgesHtml(u.badges)}
           </div>
-          <div class="bv-urow-act" onclick="event.stopPropagation();">
+          <div class="bv-urow-act">
             ${renderFriendActionBtn(u.user_id, u.friendship_status)}
           </div>
         </div>
@@ -835,8 +851,15 @@ window.BV = (() => {
 
     function bindUserRows(container) {
       container.querySelectorAll("[data-open-uid]").forEach((row) => {
-        row.addEventListener("click", () => {
+        row.addEventListener("click", (e) => {
+          if (e.target.closest(".bv-urow-act")) return;
           openUserProfileModal(row.dataset.openUid);
+        });
+      });
+      container.querySelectorAll("[data-bv-google-signin]").forEach((btn) => {
+        btn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          signInWithGoogle();
         });
       });
       container.querySelectorAll("[data-friend-act]").forEach((btn) => {
@@ -896,7 +919,14 @@ window.BV = (() => {
   }
 
   const authReady = (async () => {
-    if (!sb) return { user: null, profile: null };
+    if (!sb) {
+      currentUser = null;
+      currentProfile = null;
+      currentAccessToken = "";
+      saveAuthUiCache();
+      renderGlobalNavAuth();
+      return { user: null, profile: null };
+    }
     try {
       const { data } = await sb.auth.getSession();
       const sessionUser = data?.session?.user || null;
@@ -918,13 +948,21 @@ window.BV = (() => {
         saveAuthUiCache();
         notifyAuthListeners();
 
-        // Background sync (never blocks tab load!)
+        // Background sync (never blocks tab load, notifies listeners if cloud #TAG/admin updated)
+        const syncUid = currentUser.id;
         ensureCloudProfile(currentUser).then((fresh) => {
-          if (!currentUser || !fresh) return;
+          if (!currentUser || currentUser.id !== syncUid || !fresh) return;
+          const prevTag = normalizeTag(currentProfile?.brawl_tag || "");
+          const nextTag = normalizeTag(fresh.brawl_tag || getSavedTag());
+          const prevAdmin = Boolean(currentProfile?.is_admin);
           currentProfile = fresh;
           saveAuthUiCache();
-          renderGlobalNavAuth();
-          syncDirectoryProfile(fresh.brawl_tag || getSavedTag());
+          if (nextTag !== prevTag || Boolean(fresh.is_admin) !== prevAdmin) {
+            notifyAuthListeners();
+          } else {
+            renderGlobalNavAuth();
+          }
+          syncDirectoryProfile(nextTag);
         });
       } else {
         currentProfile = null;
@@ -933,7 +971,8 @@ window.BV = (() => {
         else renderGlobalNavAuth();
       }
 
-      sb.auth.onAuthStateChange(async (_event, session) => {
+      sb.auth.onAuthStateChange(async (event, session) => {
+        if (event === "INITIAL_SESSION") return; // already handled above
         const nextUser = session?.user || null;
         currentAccessToken = session?.access_token || "";
         const changed = (nextUser?.id || null) !== (currentUser?.id || null);
@@ -952,7 +991,9 @@ window.BV = (() => {
     } catch {
       currentUser = null;
       currentProfile = null;
+      currentAccessToken = "";
       saveAuthUiCache();
+      notifyAuthListeners();
     }
     return { user: currentUser, profile: currentProfile };
   })();
@@ -970,6 +1011,10 @@ window.BV = (() => {
   }
 
   async function apiFetch(endpointPath, options = {}) {
+    // Ensure cached currentUser has a hydrated Supabase JWT before calling authenticated endpoints
+    if (sb && currentUser && !currentAccessToken) {
+      await authReady;
+    }
     const fullUrl = `${CLEAN_BASE_URL}${endpointPath}`;
     const baseHeaders = {
       "Content-Type": "application/json",
@@ -993,7 +1038,9 @@ window.BV = (() => {
       let msg = `HTTP ${resp.status}`;
       try {
         const errJson = await resp.json();
-        if (errJson.detail) {
+        if (Array.isArray(errJson.detail)) {
+          msg = errJson.detail.map((d) => d?.msg || JSON.stringify(d)).join("; ");
+        } else if (typeof errJson.detail === "string" && errJson.detail) {
           msg = errJson.detail;
         } else if (errJson.error) {
           msg = resp.status === 429

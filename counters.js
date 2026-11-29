@@ -35,7 +35,7 @@ function renderQuickBrawlerGrid() {
             src="${BV.resolvePortraitUrl(b.portrait, b.id)}"
             alt="${BV.esc(b.name)}"
             loading="lazy"
-            onerror="this.src='https://cdn.brawlify.com/brawlers/borderless/${b.id}.png'"
+            onerror="this.onerror=null;this.src='https://cdn.brawlify.com/brawlers/borderless/${b.id}.png'"
           />
           <div class="tier-tile-name">${BV.esc(b.name)}</div>
         </button>
@@ -73,7 +73,7 @@ function renderCounterResults(data) {
             const isLv11 = CP_STATE.playerLv11Set.has(item.name.toUpperCase());
             return `
               <button type="button" class="cp-chip-card ${isLv11 ? "tile-lv11" : ""}" data-cp-pick="${BV.esc(item.name)}">
-                <img src="${BV.resolvePortraitUrl(item.portrait, item.id)}" alt="${BV.esc(item.name)}" onerror="this.src='https://cdn.brawlify.com/brawlers/borderless/${item.id}.png'" />
+                <img src="${BV.resolvePortraitUrl(item.portrait, item.id)}" alt="${BV.esc(item.name)}" onerror="this.onerror=null;this.src='https://cdn.brawlify.com/brawlers/borderless/${item.id}.png'" />
                 <div>
                   <strong>${BV.esc(item.name)}${isLv11 ? ' <span class="lv11-chip">LV11</span>' : ""}</strong>
                   <span>${item[statKey]}${statSuffix}</span>
@@ -86,12 +86,12 @@ function renderCounterResults(data) {
 
   box.innerHTML = `
     <div class="cp-target-bar">
-      <img src="${BV.resolvePortraitUrl(t.portrait, t.id)}" alt="${BV.esc(t.name)}" onerror="this.src='https://cdn.brawlify.com/brawlers/borderless/${t.id}.png'" />
+      <img src="${BV.resolvePortraitUrl(t.portrait, t.id)}" alt="${BV.esc(t.name)}" onerror="this.onerror=null;this.src='https://cdn.brawlify.com/brawlers/borderless/${t.id}.png'" />
       <div style="flex:1;min-width:0;">
         <div class="cp-target-name">HOW TO COUNTER <strong>${BV.esc(t.name)}</strong>${data.map && data.map !== "all" ? ` ON ${BV.esc(data.map.toUpperCase())}` : ""}</div>
         <div class="muted-tag">
           Global WR: ${t.global_win_rate ?? "--"}%
-          ${build.star_power ? ` • Pro Build: ${BV.esc(build.star_power)} + ${BV.esc(build.gadget || "")}` : ""}
+          ${build.star_power || build.gadget ? ` • Pro Build: ${[build.star_power, build.gadget].filter(Boolean).map(BV.esc).join(" + ")}` : ""}
         </div>
       </div>
       ${data.map && data.map !== "all" ? `<span class="stat-chip chip-pick">${(data.map_matches || 0).toLocaleString()} map matches</span>` : ""}
@@ -141,7 +141,10 @@ function renderCounterResults(data) {
   });
 }
 
+let cpReqId = 0;
+
 async function loadCounterPicker(brawlerName, mapName = "") {
+  const myReq = ++cpReqId;
   const box = document.getElementById("cp-results");
   if (!brawlerName) {
     box.innerHTML = `<div class="empty-card">Select any enemy brawler above or tap one below to see their hardest counters, best allies, and worst maps.</div>`;
@@ -152,42 +155,36 @@ async function loadCounterPicker(brawlerName, mapName = "") {
   try {
     const qs = mapName ? `?map=${encodeURIComponent(mapName)}` : "";
     const data = await BV.apiFetch(`/api/v1/counters/${encodeURIComponent(brawlerName)}${qs}`);
+    if (myReq !== cpReqId) return;
+    CP_STATE.lastData = data;
     renderCounterResults(data);
-  } catch {
-    // Fallback from /api/v1/tierlist if Pi hasn't updated yet
-    try {
-      if (!CP_STATE.tierFallback) {
-        CP_STATE.tierFallback = await BV.apiFetch("/api/v1/tierlist");
-      }
-      const allItems = Object.values(CP_STATE.tierFallback?.tiers || {}).flat();
-      const target = allItems.find((x) => x.name === brawlerName);
-      if (!target) throw new Error("not found");
-      const counters = allItems
-        .filter((x) => x.name !== brawlerName && (x.top_counters || []).includes(brawlerName))
-        .slice(0, 8)
-        .map((x) => ({ id: x.id, name: x.name, portrait: x.portrait, win_rate_vs: x.win_rate }));
-      const allies = (target.top_synergies || [])
-        .map((n) => allItems.find((x) => x.name === n))
-        .filter(Boolean)
-        .map((x) => ({ id: x.id, name: x.name, portrait: x.portrait, synergy_win_rate: x.win_rate }));
-      const beats = (target.top_counters || [])
-        .map((n) => allItems.find((x) => x.name === n))
-        .filter(Boolean)
-        .map((x) => ({ id: x.id, name: x.name, portrait: x.portrait, target_win_rate: target.win_rate }));
-      renderCounterResults({
-        target: { id: target.id, name: target.name, portrait: target.portrait, global_win_rate: target.win_rate, build: target.build },
-        map: mapName || "all",
-        map_matches: mapName ? (CP_STATE.mapMatchCounts[mapName] || 0) : 0,
-        hard_counters: counters,
-        best_allies: allies,
-        beats_easily: beats,
-        best_maps: target.best_maps || [],
-        worst_maps: [],
-      });
-    } catch {
-      box.innerHTML = `<div class="empty-card error-card">Could not load matchups for ${BV.esc(brawlerName)}.</div>`;
-    }
+  } catch (err) {
+    if (myReq !== cpReqId) return;
+    box.innerHTML = `<div class="empty-card error-card">${BV.esc(err?.message || `Could not load matchups for ${brawlerName}.`)}</div>`;
   }
+}
+
+function refreshCounterPlayerLv11() {
+  const savedTag = BV.getSavedTag();
+  const bar = document.getElementById("cp-lv11-bar");
+  if (!savedTag) {
+    CP_STATE.playerLv11Set = new Set();
+    if (bar) bar.classList.add("hidden");
+    renderQuickBrawlerGrid();
+    if (CP_STATE.lastData) renderCounterResults(CP_STATE.lastData);
+    return;
+  }
+  BV.fetchPlayer(savedTag, false)
+    .then((prof) => {
+      CP_STATE.playerLv11Set = new Set((prof.power11_brawlers || []).map((n) => n.toUpperCase()));
+      if (bar) {
+        bar.classList.remove("hidden");
+        bar.innerHTML = `★ Highlighting <strong>${BV.esc(prof.name)}</strong>'s <strong>${prof.power11_count} Level 11</strong> counters in gold`;
+      }
+      renderQuickBrawlerGrid();
+      if (CP_STATE.lastData) renderCounterResults(CP_STATE.lastData);
+    })
+    .catch(() => {});
 }
 
 document.addEventListener("DOMContentLoaded", async () => {
@@ -213,19 +210,8 @@ document.addEventListener("DOMContentLoaded", async () => {
     renderQuickBrawlerGrid();
   });
 
-  const savedTag = BV.getSavedTag();
-  if (savedTag) {
-    BV.fetchPlayer(savedTag, false)
-      .then((prof) => {
-        CP_STATE.playerLv11Set = new Set((prof.power11_brawlers || []).map((n) => n.toUpperCase()));
-        const bar = document.getElementById("cp-lv11-bar");
-        bar.classList.remove("hidden");
-        bar.innerHTML = `★ Highlighting <strong>${BV.esc(prof.name)}</strong>'s <strong>${prof.power11_count} Level 11</strong> counters in gold`;
-        renderQuickBrawlerGrid();
-        if (CP_STATE.selectedBrawler) loadCounterPicker(CP_STATE.selectedBrawler, CP_STATE.selectedMap);
-      })
-      .catch(() => {});
-  }
+  refreshCounterPlayerLv11();
+  BV.onAuthChange(() => refreshCounterPlayerLv11());
 
   try {
     const meta = await BV.apiFetch("/api/v1/metadata");

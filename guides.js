@@ -256,11 +256,22 @@ function renderAuthBar() {
   document.getElementById("open-write-btn")?.addEventListener("click", openWriteModal);
   document.getElementById("open-admin-bans-btn")?.addEventListener("click", openAdminBansModal);
   document.getElementById("signout-btn").addEventListener("click", async () => {
+    if (typeof BV.signOut === "function") {
+      await BV.signOut();
+      return;
+    }
     await sb.auth.signOut();
     GUIDES_STATE.user = null;
     GUIDES_STATE.profile = null;
+    GUIDES_STATE.isBackendAdmin = false;
+    GUIDES_STATE.isBanned = false;
+    GUIDES_STATE.banReason = "";
     GUIDES_STATE.myVotes.clear();
-    if (GUIDES_STATE.sort === "mine") GUIDES_STATE.sort = "top";
+    if (GUIDES_STATE.sort === "mine") {
+      GUIDES_STATE.sort = "top";
+      syncGuidesSortPills();
+      fetchGuides();
+    }
     renderAuthBar();
     renderGuides();
   });
@@ -318,32 +329,38 @@ async function fetchMyVotes() {
   (data || []).forEach((v) => GUIDES_STATE.myVotes.add(v.guide_id));
 }
 
+let guidesFetchSeq = 0;
+
 async function fetchGuides() {
   const grid = document.getElementById("guides-grid");
   if (!sb) {
     grid.innerHTML = `
       <div class="empty-card">
-        <strong>Match Guides is ready to connect!</strong><br />
+        <strong>Guides is ready to connect!</strong><br />
         Create your free Supabase project, run <code>supabase-schema.sql</code>, enable Google Login, and paste your Supabase URL &amp; anon key into <code>guides.js</code>.
       </div>
     `;
     return;
   }
 
-  grid.innerHTML = `<div class="empty-card">Loading community match guides...</div>`;
+  const reqId = ++guidesFetchSeq;
+  grid.innerHTML = `<div class="empty-card">Loading community guides...</div>`;
 
   let query = sb
     .from("guides")
     .select("*")
     .limit(80);
 
-  if (GUIDES_STATE.sort === "new") {
+  if (GUIDES_STATE.sort === "mine" && GUIDES_STATE.user) {
+    query = query.eq("author_id", GUIDES_STATE.user.id).order("created_at", { ascending: false });
+  } else if (GUIDES_STATE.sort === "new") {
     query = query.order("created_at", { ascending: false });
   } else {
     query = query.order("upvotes_count", { ascending: false }).order("created_at", { ascending: false });
   }
 
   const { data, error } = await query;
+  if (reqId !== guidesFetchSeq) return;
   if (error) {
     GUIDES_STATE.guidesLoaded = false;
     grid.innerHTML = `<div class="empty-card error-card">Could not load guides: ${BV.esc(error.message)}</div>`;
@@ -371,27 +388,47 @@ function getFilteredGuides() {
   });
 }
 
+const voteInFlight = new Set();
+
 async function toggleUpvote(guideId) {
   if (!sb) return;
   if (!GUIDES_STATE.user) {
     signInWithGoogle();
     return;
   }
+  if (voteInFlight.has(guideId)) return;
 
   const guide = GUIDES_STATE.guides.find((g) => g.id === guideId);
   if (!guide) return;
 
+  voteInFlight.add(guideId);
   const already = GUIDES_STATE.myVotes.has(guideId);
-  if (already) {
-    GUIDES_STATE.myVotes.delete(guideId);
-    guide.upvotes_count = Math.max(0, (guide.upvotes_count || 0) - 1);
-    renderGuides();
-    await sb.from("guide_votes").delete().eq("guide_id", guideId).eq("user_id", GUIDES_STATE.user.id);
-  } else {
-    GUIDES_STATE.myVotes.add(guideId);
-    guide.upvotes_count = (guide.upvotes_count || 0) + 1;
-    renderGuides();
-    await sb.from("guide_votes").insert({ guide_id: guideId, user_id: GUIDES_STATE.user.id });
+  const prevCount = guide.upvotes_count || 0;
+
+  try {
+    if (already) {
+      GUIDES_STATE.myVotes.delete(guideId);
+      guide.upvotes_count = Math.max(0, prevCount - 1);
+      renderGuides();
+      const { error } = await sb.from("guide_votes").delete().eq("guide_id", guideId).eq("user_id", GUIDES_STATE.user.id);
+      if (error) {
+        GUIDES_STATE.myVotes.add(guideId);
+        guide.upvotes_count = prevCount;
+        renderGuides();
+      }
+    } else {
+      GUIDES_STATE.myVotes.add(guideId);
+      guide.upvotes_count = prevCount + 1;
+      renderGuides();
+      const { error } = await sb.from("guide_votes").insert({ guide_id: guideId, user_id: GUIDES_STATE.user.id });
+      if (error) {
+        GUIDES_STATE.myVotes.delete(guideId);
+        guide.upvotes_count = prevCount;
+        renderGuides();
+      }
+    }
+  } finally {
+    voteInFlight.delete(guideId);
   }
 }
 
@@ -463,7 +500,7 @@ function renderBrawlerHub() {
       <button type="button" class="gbh-tile ${active ? "active" : ""}" data-hub-brawler="${BV.esc(name)}" title="${BV.esc(name)} (${count})">
         ${
           img
-            ? `<img src="${img}" alt="${BV.esc(name)}" loading="lazy" onerror="this.src='https://cdn.brawlify.com/brawlers/borderless/${bid}.png'" />`
+            ? `<img src="${img}" alt="${BV.esc(name)}" loading="lazy" onerror="this.onerror=null;this.src='https://cdn.brawlify.com/brawlers/borderless/${bid}.png'" />`
             : `<span class="gbh-all-icon">🥊</span>`
         }
         <span class="gbh-name">${BV.esc(name)}</span>
@@ -511,7 +548,7 @@ function openReadModal(guide) {
 
   content.innerHTML = `
     <div class="gmodal-v2-hero" style="--mode-accent:${mv.accent};">
-      ${portrait ? `<img src="${portrait}" alt="${BV.esc(guide.brawler)}" class="gmodal-v2-portrait" onerror="this.src='https://cdn.brawlify.com/brawlers/borderless/${guide.brawler_id}.png'" />` : ""}
+      ${portrait ? `<img src="${portrait}" alt="${BV.esc(guide.brawler)}" class="gmodal-v2-portrait" onerror="this.onerror=null;this.src='https://cdn.brawlify.com/brawlers/borderless/${guide.brawler_id}.png'" />` : ""}
       <div class="gmodal-v2-info">
         <div class="gc2-badges">
           <span class="gc2-badge gc2-brawler">${BV.esc(guide.brawler)}</span>
@@ -555,7 +592,9 @@ function openReadModal(guide) {
 
   document.getElementById("modal-upvote-btn").addEventListener("click", async () => {
     await toggleUpvote(guide.id);
-    openReadModal(guide);
+    if (!modal.classList.contains("hidden")) {
+      openReadModal(guide);
+    }
   });
 
   const delBtn = document.getElementById("modal-delete-btn");
@@ -619,7 +658,7 @@ function renderGuides() {
       <div class="gr3-portrait-box">
         ${
           portrait
-            ? `<img src="${portrait}" alt="${BV.esc(g.brawler)}" class="gr3-portrait" loading="lazy" decoding="async" onerror="this.src='https://cdn.brawlify.com/brawlers/borderless/${g.brawler_id}.png'" />`
+            ? `<img src="${portrait}" alt="${BV.esc(g.brawler)}" class="gr3-portrait" loading="lazy" decoding="async" onerror="this.onerror=null;this.src='https://cdn.brawlify.com/brawlers/borderless/${g.brawler_id}.png'" />`
             : `<div class="gr3-portrait gr3-portrait-fb">${mv.icon}</div>`
         }
       </div>
@@ -699,7 +738,12 @@ async function handlePublishGuide(e) {
     return;
   }
 
-  const brawlerName = document.getElementById("gf-brawler").value;
+  const brawlerName = (document.getElementById("gf-brawler").value || "").trim();
+  if (!brawlerName) {
+    errEl.textContent = "Please select a brawler before publishing.";
+    errEl.classList.remove("hidden");
+    return;
+  }
   const bObj = GUIDES_STATE.brawlers.find((b) => b.name === brawlerName);
   const title = document.getElementById("gf-title").value.trim();
   const body = document.getElementById("gf-body").value.trim();
@@ -756,13 +800,15 @@ async function handlePublishGuide(e) {
 
     GUIDES_STATE.guides.unshift(data);
     document.getElementById("write-guide-form").reset();
+    populateFormMaps();
     document.getElementById("gf-char-count").textContent = "0 / 4000";
     document.getElementById("write-guide-modal").classList.add("hidden");
     renderGuides();
   } catch (err) {
-    errEl.textContent = err.message.includes("row-level security")
+    const errMsg = String(err?.message || "");
+    errEl.textContent = errMsg.includes("row-level security")
       ? "Daily limit reached (max 5 guides per 24h) or session expired."
-      : err.message || "Could not publish guide.";
+      : errMsg || "Could not publish guide.";
     errEl.classList.remove("hidden");
   } finally {
     submitBtn.disabled = false;
@@ -776,28 +822,27 @@ async function loadBrawlerMetadata() {
     GUIDES_STATE.brawlers = meta.brawlers || [];
     GUIDES_STATE.mapsByMode = meta.maps_by_mode || {};
 
-    const filterSel = document.getElementById("guide-filter-brawler");
     const formSel = document.getElementById("gf-brawler");
-    filterSel.innerHTML = `<option value="">All Brawlers</option>`;
-    formSel.innerHTML = "";
-
-    GUIDES_STATE.brawlers.forEach((b) => {
-      const o1 = document.createElement("option");
-      o1.value = b.name;
-      o1.textContent = b.name;
-      filterSel.appendChild(o1);
-
-      const o2 = document.createElement("option");
-      o2.value = b.name;
-      o2.textContent = b.name;
-      formSel.appendChild(o2);
-    });
+    if (formSel) {
+      formSel.innerHTML = "";
+      GUIDES_STATE.brawlers.forEach((b) => {
+        const o2 = document.createElement("option");
+        o2.value = b.name;
+        o2.textContent = b.name;
+        formSel.appendChild(o2);
+      });
+    }
     populateFormMaps();
   } catch {
-    // Fallback if metadata temporarily unavailable
     const formSel = document.getElementById("gf-brawler");
-    formSel.innerHTML = `<option value="GENERAL">GENERAL</option>`;
+    if (formSel) formSel.innerHTML = `<option value="GENERAL">GENERAL</option>`;
   }
+}
+
+function syncGuidesSortPills() {
+  document.querySelectorAll(".guides-filter-bar .filter-pill").forEach((p) => {
+    p.classList.toggle("active", p.dataset.sort === GUIDES_STATE.sort);
+  });
 }
 
 document.addEventListener("DOMContentLoaded", async () => {
@@ -824,12 +869,8 @@ document.addEventListener("DOMContentLoaded", async () => {
   document.querySelectorAll(".guides-filter-bar .filter-pill").forEach((pill) => {
     pill.addEventListener("click", () => {
       GUIDES_STATE.sort = pill.dataset.sort;
-      document.querySelectorAll(".guides-filter-bar .filter-pill").forEach((p) => p.classList.toggle("active", p === pill));
-      if (GUIDES_STATE.sort === "top" || GUIDES_STATE.sort === "new") {
-        fetchGuides();
-      } else {
-        renderGuides();
-      }
+      syncGuidesSortPills();
+      fetchGuides();
     });
   });
 
@@ -839,14 +880,6 @@ document.addEventListener("DOMContentLoaded", async () => {
       document.querySelectorAll("#guides-mode-chips .mode-chip-btn").forEach((b) => b.classList.toggle("active", b === btn));
       renderGuides();
     });
-  });
-  document.getElementById("guide-filter-mode")?.addEventListener("change", (e) => {
-    GUIDES_STATE.modeFilter = e.target.value;
-    renderGuides();
-  });
-  document.getElementById("guide-filter-brawler").addEventListener("change", (e) => {
-    GUIDES_STATE.brawlerFilter = e.target.value;
-    renderGuides();
   });
   document.getElementById("guide-search").addEventListener("input", (e) => {
     GUIDES_STATE.search = e.target.value;
@@ -858,36 +891,32 @@ document.addEventListener("DOMContentLoaded", async () => {
   // Always load public guides immediately so logged-out visitors see them right away
   fetchGuides();
 
-  if (sb) {
-    try {
-      const { data: sessionData } = await sb.auth.getSession();
-      GUIDES_STATE.user = sessionData?.session?.user || null;
-      if (GUIDES_STATE.user) {
-        GUIDES_STATE.profile = await ensureUserProfile(GUIDES_STATE.user);
-        await Promise.all([fetchMyVotes(), verifyAdminAndBanStatus()]);
+  const syncGuidesAuth = async () => {
+    GUIDES_STATE.user = BV.getAuthUser();
+    if (GUIDES_STATE.user) {
+      GUIDES_STATE.profile = await ensureUserProfile(GUIDES_STATE.user);
+      await Promise.all([fetchMyVotes(), verifyAdminAndBanStatus()]);
+    } else {
+      GUIDES_STATE.profile = null;
+      GUIDES_STATE.isBackendAdmin = false;
+      GUIDES_STATE.isBanned = false;
+      GUIDES_STATE.banReason = "";
+      GUIDES_STATE.myVotes.clear();
+      const banBanner = document.getElementById("guides-ban-banner");
+      if (banBanner) banBanner.classList.add("hidden");
+      if (GUIDES_STATE.sort === "mine") {
+        GUIDES_STATE.sort = "top";
+        syncGuidesSortPills();
+        fetchGuides();
       }
-      renderAuthBar();
-      if (GUIDES_STATE.guidesLoaded) renderGuides();
-    } catch {
-      // Keep browsing anonymously if session lookup fails
     }
+    renderAuthBar();
+    if (GUIDES_STATE.guidesLoaded) renderGuides();
+  };
 
-    sb.auth.onAuthStateChange(async (_event, session) => {
-      GUIDES_STATE.user = session?.user || null;
-      if (GUIDES_STATE.user) {
-        GUIDES_STATE.profile = await ensureUserProfile(GUIDES_STATE.user);
-        await Promise.all([fetchMyVotes(), verifyAdminAndBanStatus()]);
-      } else {
-        GUIDES_STATE.profile = null;
-        GUIDES_STATE.isBackendAdmin = false;
-        GUIDES_STATE.isBanned = false;
-        GUIDES_STATE.banReason = "";
-        GUIDES_STATE.myVotes.clear();
-        const banBanner = document.getElementById("guides-ban-banner");
-        if (banBanner) banBanner.classList.add("hidden");
-      }
-      renderAuthBar();
-      if (GUIDES_STATE.guidesLoaded) renderGuides();
-    });
-  }
+  await BV.authReady;
+  await syncGuidesAuth();
+  BV.onAuthChange(() => {
+    syncGuidesAuth();
+  });
 });

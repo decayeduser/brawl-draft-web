@@ -1,5 +1,5 @@
 -- ============================================================================
--- BrawlVault Match Guides • Supabase Schema & Row-Level Security (RLS)
+-- BrawlVault Guides • Supabase Schema & Row-Level Security (RLS)
 -- Paste this entire script into Supabase Dashboard -> SQL Editor -> Run
 -- ============================================================================
 
@@ -46,7 +46,7 @@ create table if not exists public.guides (
   title text not null check (char_length(trim(title)) between 4 and 110),
   mode text not null default 'all',
   map text not null default 'Any Map',
-  brawler text not null,
+  brawler text not null check (char_length(trim(brawler)) between 1 and 40),
   brawler_id int not null default 0,
   star_power text default '' check (char_length(star_power) <= 80),
   gadget text default '' check (char_length(gadget) <= 80),
@@ -94,8 +94,13 @@ create policy "Authors or admins can update guides"
     or exists (select 1 from public.profiles p where p.id = auth.uid() and p.is_admin = true)
   )
   with check (
-    auth.uid() = author_id
-    or exists (select 1 from public.profiles p where p.id = auth.uid() and p.is_admin = true)
+    (
+      auth.uid() = author_id
+      or exists (select 1 from public.profiles p where p.id = auth.uid() and p.is_admin = true)
+    )
+    and upvotes_count = (select g.upvotes_count from public.guides g where g.id = id)
+    and author_id = (select g.author_id from public.guides g where g.id = id)
+    and created_at = (select g.created_at from public.guides g where g.id = id)
   );
 
 drop policy if exists "Authors or admins can delete guides" on public.guides;
@@ -192,7 +197,7 @@ $$;
 
 drop trigger if exists trg_guides_moderation on public.guides;
 create trigger trg_guides_moderation
-  before insert or update on public.guides
+  before insert or update of title, star_power, gadget, gears, synergies, counters, body on public.guides
   for each row execute function public.enforce_guide_moderation();
 
 -- 6. Ensure logged-out (anon) visitors can read all guides & votes publicly

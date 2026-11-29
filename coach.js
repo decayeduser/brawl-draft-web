@@ -70,14 +70,19 @@ function saveAllChats(chats, skipCloud = false) {
 let _cloudChatsSyncedUid = null;
 async function syncChatsFromCloud() {
   const user = BV.getAuthUser();
-  if (!user || _cloudChatsSyncedUid === user.id) return;
-  _cloudChatsSyncedUid = user.id;
+  if (!user) {
+    _cloudChatsSyncedUid = null;
+    return;
+  }
+  if (_cloudChatsSyncedUid === user.id) return;
   try {
     const res = await BV.apiFetch("/api/v1/coach/history");
+    _cloudChatsSyncedUid = user.id;
     const remote = Array.isArray(res?.chats) ? res.chats : [];
     const local = loadAllChats();
     if (!remote.length && !local.length) return;
 
+    const remoteIds = new Set(remote.map((c) => c && c.id).filter(Boolean));
     const byId = new Map();
     for (const c of [...remote, ...local]) {
       if (!c || !c.id) continue;
@@ -90,27 +95,37 @@ async function syncChatsFromCloud() {
       .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))
       .slice(0, 25);
 
-    saveAllChats(merged, true);
-    if (local.length > remote.length) {
-      saveAllChats(merged, false);
-    }
+    const hasLocalOnlyOrNewer = local.some((c) => {
+      if (!c || !c.id) return false;
+      if (!remoteIds.has(c.id)) return true;
+      const rem = remote.find((r) => r && r.id === c.id);
+      return rem && (c.updatedAt || 0) > (rem.updatedAt || 0);
+    });
+    saveAllChats(merged, !hasLocalOnlyOrNewer);
     if (COACH_STATE.profile && !COACH_STATE.messages.length) {
-      const accountChats = getChatsForTarget();
-      if (accountChats.length) {
-        COACH_STATE.activeChatId = accountChats[0].id;
-        COACH_STATE.messages = accountChats[0].messages.map((m) => ({ ...m, loading: false }));
+      const targetChats = getChatsForTarget(COACH_STATE.type, COACH_STATE.profile.tag);
+      if (targetChats.length) {
+        COACH_STATE.activeChatId = targetChats[0].id;
+        COACH_STATE.messages = targetChats[0].messages.map((m) => ({ ...m, loading: false }));
         renderCoachFeed();
       }
     }
     renderChatHistoryBar();
   } catch {
-    // ignore offline/sync error
+    // allow retry on next auth change or load
+    _cloudChatsSyncedUid = null;
   }
 }
 
-function getChatsForTarget() {
+function getChatsForTarget(type = "", rawTag = "") {
+  const norm = rawTag ? BV.normalizeTag(rawTag) : "";
   return loadAllChats()
-    .filter((c) => Array.isArray(c.messages) && c.messages.length > 0)
+    .filter((c) => {
+      if (!Array.isArray(c.messages) || c.messages.length === 0) return false;
+      if (type && c.type && c.type !== type) return false;
+      if (norm && c.tag && BV.normalizeTag(c.tag) !== norm) return false;
+      return true;
+    })
     .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
 }
 
@@ -301,29 +316,44 @@ function formatCoachMarkdown(raw) {
   const out = [];
   let inList = false;
 
-  const inlineFmt = (s) =>
-    s
-      .replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_m, label, rawUrl) => {
-        const url = rawUrl.replace(/&amp;/g, "&");
-        const isYt = /^https:\/\/(www\.)?(youtube\.com|youtu\.be)\//i.test(url);
-        const isLocal = /^\/[a-zA-Z0-9_\-\/?=&%#.]*$/.test(url);
-        if (isYt) {
-          // Never allow hallucinated watch?v= or youtu.be/ IDs — always route to live YouTube search for the pro + topic
-          const isSearchOrChannel = /youtube\.com\/(results\?search_query=|@|c\/|channel\/)/i.test(url);
-          const cleanLabel = label.replace(/[*_`]/g, "").trim();
-          const finalUrl = isSearchOrChannel
-            ? url
-            : `https://www.youtube.com/results?search_query=${encodeURIComponent(`${cleanLabel} Brawl Stars`)}`;
-          return `<a href="${finalUrl}" target="_blank" rel="noopener noreferrer" class="coach-link-yt">▶ ${label}</a>`;
-        }
-        if (isLocal) {
-          return `<a href="${url}" class="coach-link-site">↗ ${label}</a>`;
-        }
-        return label;
-      })
+  const unescBasic = (str) =>
+    str
+      .replace(/&amp;/g, "&")
+      .replace(/&#39;/g, "'")
+      .replace(/&quot;/g, '"')
+      .replace(/&lt;/g, "<")
+      .replace(/&gt;/g, ">");
+
+  const inlineFmt = (s) => {
+    const placeholders = [];
+    // Extract markdown links first into safe tokens so bold/italic/code never corrupt href attributes
+    const withTokens = s.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_m, label, rawUrl) => {
+      const url = rawUrl.replace(/&amp;/g, "&");
+      const isYt = /^https:\/\/(www\.)?(youtube\.com|youtu\.be)\//i.test(url);
+      const isLocal = /^\/(?!\/)[a-zA-Z0-9_\-\/?=&%#.]*$/.test(url);
+      let rendered = label;
+      if (isYt) {
+        const isSearchOrChannel = /youtube\.com\/(results\?search_query=|@|c\/|channel\/)/i.test(url);
+        const cleanLabel = unescBasic(label).replace(/[*_`]/g, "").trim();
+        const finalUrl = isSearchOrChannel
+          ? url
+          : `https://www.youtube.com/results?search_query=${encodeURIComponent(`${cleanLabel} Brawl Stars`)}`;
+        rendered = `<a href="${finalUrl}" target="_blank" rel="noopener noreferrer" class="coach-link-yt">▶ ${label}</a>`;
+      } else if (isLocal) {
+        rendered = `<a href="${url}" class="coach-link-site">↗ ${label}</a>`;
+      }
+      const key = `\u0000LNK${placeholders.length}\u0000`;
+      placeholders.push(rendered);
+      return key;
+    });
+
+    const formatted = withTokens
       .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
       .replace(/(^|[^*])\*([^*]+)\*(?!\*)/g, "$1<em>$2</em>")
       .replace(/`([^`]+)`/g, "<code>$1</code>");
+
+    return formatted.replace(/\u0000LNK(\d+)\u0000/g, (_m, idx) => placeholders[Number(idx)] || "");
+  };
 
   for (const line of lines) {
     const t = line.trim();
@@ -331,9 +361,9 @@ function formatCoachMarkdown(raw) {
       if (inList) { out.push("</ul>"); inList = false; }
       continue;
     }
-    if (/^#{1,3}\s+/.test(t)) {
+    if (/^#{1,4}\s+/.test(t)) {
       if (inList) { out.push("</ul>"); inList = false; }
-      out.push(`<h4 class="ai-coach-h">${inlineFmt(t.replace(/^#{1,3}\s+/, ""))}</h4>`);
+      out.push(`<h4 class="ai-coach-h">${inlineFmt(t.replace(/^#{1,4}\s+/, ""))}</h4>`);
     } else if (/^[-*•]\s+/.test(t) || /^\d+\.\s+/.test(t)) {
       if (!inList) { out.push('<ul class="ai-coach-ul">'); inList = true; }
       out.push(`<li>${inlineFmt(t.replace(/^([-*•]|\d+\.)\s+/, ""))}</li>`);
@@ -382,10 +412,10 @@ function renderGoalRoadmap(p) {
     },
     {
       num: 2,
-      name: "Stage 2: Beat the 50k Game Average",
+      name: "Stage 2: 50K Trophy Milestone",
       tag: "50K • 35 LV11",
       goals: [
-        { label: "Cross 50,000 🏆 (Average Line)", cur: trophies, done: trophies >= 50000, fmt: (v) => `${v.toLocaleString()} / 50,000` },
+        { label: "Cross 50,000 🏆 Milestone", cur: trophies, done: trophies >= 50000, fmt: (v) => `${v.toLocaleString()} / 50,000` },
         { label: "Max 35 Level 11 Brawlers", cur: p11, done: p11 >= 35, fmt: (v) => `${v} / 35` },
         { label: "Hit 5,000 3v3 Victories", cur: v3, done: v3 >= 5000, fmt: (v) => `${v.toLocaleString()} / 5,000` },
         { label: "Push 10 Brawlers to 1,000+ 🏆", cur: maxTier, done: maxTier >= 10, fmt: (v) => `${v} / 10` },
@@ -396,7 +426,7 @@ function renderGoalRoadmap(p) {
       name: "Stage 3: Competitive Legendary Tier",
       tag: "75K • 55 LV11",
       goals: [
-        { label: "Reach 75,000 🏆 (+25k above avg)", cur: trophies, done: trophies >= 75000, fmt: (v) => `${v.toLocaleString()} / 75,000` },
+        { label: "Reach 75,000 🏆 Competitive Mark", cur: trophies, done: trophies >= 75000, fmt: (v) => `${v.toLocaleString()} / 75,000` },
         { label: "Max 55 Level 11 Brawlers", cur: p11, done: p11 >= 55, fmt: (v) => `${v} / 55` },
         { label: "Hit 10,000 3v3 Victories", cur: v3, done: v3 >= 10000, fmt: (v) => `${v.toLocaleString()} / 10,000` },
         { label: "Push 25 Brawlers to 1,000+ 🏆", cur: maxTier, done: maxTier >= 25, fmt: (v) => `${v} / 25` },
@@ -573,11 +603,13 @@ function buildPlayerActionPlan(p) {
     ctaLabel: "Open Upgrade Guide Tab →",
   });
 
+  const bmTrophies = p.community_benchmark?.median_trophies || 35000;
+  const bmK = Math.round(bmTrophies / 1000);
   cards.push({
-    category: "TROPHIES VS 50K AVG",
-    tag: p.trophies < 50000 ? "BELOW 50K AVG" : "ABOVE 50K",
-    title: p.trophies < 50000 ? `Climb ${(50000 - p.trophies).toLocaleString()} 🏆 to 50k Average` : `Push Past ${p.trophies.toLocaleString()} 🏆`,
-    summary: `Peak: ${p.highest_trophies.toLocaleString()} 🏆 • ${p.max_tier_brawlers} brawlers at 1,000+ 🏆.`,
+    category: `TROPHIES VS ${bmK}K AVG`,
+    tag: (p.trophies || 0) < bmTrophies ? `BELOW ${bmK}K AVG` : `ABOVE ${bmK}K`,
+    title: (p.trophies || 0) < bmTrophies ? `Climb ${(bmTrophies - (p.trophies || 0)).toLocaleString()} 🏆 to ${bmTrophies.toLocaleString()} Avg` : `Push Past ${(p.trophies || 0).toLocaleString()} 🏆`,
+    summary: `Peak: ${(p.highest_trophies || 0).toLocaleString()} 🏆 • ${p.max_tier_brawlers || 0} brawlers at 1,000+ 🏆.`,
     steps: [
       under600.length
         ? `Fastest trophy farm (${under600.length} under 600 🏆): ${under600.slice(0, 4).map((b) => `${b.name} (${b.trophies} 🏆)`).join(" • ")}.`
@@ -610,8 +642,11 @@ function buildClubActionPlan(c) {
   const members = c.members || [];
   const count = c.member_count || members.length;
   const openSlots = Math.max(0, 30 - count);
-  const under30k = members.filter((m) => m.trophies < 30000).length;
-  const top5Avg = members.length ? Math.round(members.slice(0, 5).reduce((s, m) => s + m.trophies, 0) / Math.min(5, members.length)) : 0;
+  const bmTrophies = c.community_benchmark?.median_trophies || 35000;
+  const bmK = Math.round(bmTrophies / 1000);
+  const under30k = members.filter((m) => (m.trophies || 0) < 30000).length;
+  const top5Avg = members.length ? Math.round(members.slice(0, 5).reduce((s, m) => s + (m.trophies || 0), 0) / Math.min(5, members.length)) : 0;
+  const avgTrophies = c.avg_trophies || 0;
   const cards = [];
 
   if (openSlots > 0) {
@@ -621,26 +656,26 @@ function buildClubActionPlan(c) {
       title: `Fill ${openSlots} Open Slot${openSlots === 1 ? "" : "s"} (${count}/30)`,
       summary: `Missing ${openSlots * 15} Mega Pig tickets every event.`,
       steps: [
-        `Recruit ${openSlots} active 50k+ players to raise total trophies and fill Mega Pig.`,
-        c.type === "closed" ? "Switch clan type from CLOSED to Invite Only so players can apply." : "Keep Required Trophies near 80–90% of your clan average.",
+        `Recruit ${openSlots} active ${bmK}k+ players to raise total trophies and fill Mega Pig.`,
+        (c.type || "") === "closed" ? "Switch clan type from CLOSED to Invite Only so players can apply." : "Keep Required Trophies near 80–90% of your clan average.",
       ],
     });
   }
 
   cards.push({
-    category: "AVG TROPHIES VS 50K",
-    tag: c.avg_trophies < 50000 ? "BELOW 50K AVG" : "ABOVE 50K",
-    title: `Clan Average: ${c.avg_trophies.toLocaleString()} 🏆`,
+    category: `AVG TROPHIES VS ${bmK}K`,
+    tag: avgTrophies < bmTrophies ? `BELOW ${bmK}K AVG` : `ABOVE ${bmK}K`,
+    title: `Clan Average: ${avgTrophies.toLocaleString()} 🏆`,
     summary: `Top 5 Average: ${top5Avg.toLocaleString()} 🏆 • ${under30k} members under 30k.`,
     steps: [
       under30k > 0
-        ? `Replace inactive accounts among the ${under30k} members under 30,000 🏆 with 50k+ recruits.`
+        ? `Replace inactive accounts among the ${under30k} members under 30,000 🏆 with ${bmK}k+ recruits.`
         : "Zero members under 30k — strong baseline roster.",
       "Set a clear weekly inactivity & Mega Pig ticket minimum in your clan description.",
     ],
   });
 
-  return renderActionPlanCards("CLAN COACHING ACTION PLAN", "Recruiting, trophy health, and Mega Pig targets anchored to 50k average.", cards);
+  return renderActionPlanCards("CLAN COACHING ACTION PLAN", "Recruiting, trophy health, and Mega Pig targets anchored to live community benchmarks.", cards);
 }
 
 // ==================== FULL INTEGRATED UPGRADE GUIDE ====================
@@ -706,7 +741,7 @@ function renderEmbeddedUpgradeGuide() {
                 <article class="upgrade-card">
                   <div class="upgrade-card-head">
                     <div class="upgrade-identity">
-                      <img src="${BV.resolvePortraitUrl(sp.portrait, sp.id)}" alt="${BV.esc(sp.name)}" loading="lazy" onerror="this.src='https://cdn.brawlify.com/brawlers/borderless/${sp.id}.png'" />
+                      <img src="${BV.resolvePortraitUrl(sp.portrait, sp.id)}" alt="${BV.esc(sp.name)}" loading="lazy" onerror="this.onerror=null;this.src='https://cdn.brawlify.com/brawlers/borderless/${sp.id}.png'" />
                       <div>
                         <div class="upgrade-name-line">
                           <span class="upgrade-name">${BV.esc(sp.name)}</span>
@@ -768,7 +803,7 @@ function renderEmbeddedUpgradeGuide() {
                     <div class="upgrade-card-head">
                       <div class="upgrade-identity">
                         <span class="upgrade-rank">#${idx + 1}</span>
-                        <img src="${BV.resolvePortraitUrl(r.portrait, r.id)}" alt="${BV.esc(r.name)}" loading="lazy" onerror="this.src='https://cdn.brawlify.com/brawlers/borderless/${r.id}.png'" />
+                        <img src="${BV.resolvePortraitUrl(r.portrait, r.id)}" alt="${BV.esc(r.name)}" loading="lazy" onerror="this.onerror=null;this.src='https://cdn.brawlify.com/brawlers/borderless/${r.id}.png'" />
                         <div>
                           <div class="upgrade-name-line">
                             <span class="upgrade-name">${BV.esc(r.name)}</span>
@@ -951,7 +986,7 @@ function renderCoachTabContent() {
                       const isMax = b.power >= 11;
                       return `
                         <button type="button" class="cvd-brawler-chip ${isMax ? "cvd-max" : "cvd-near"}" data-ask-brawler="${BV.esc(b.name)}" title="Ask Vault AI about ${BV.esc(b.name)}">
-                          <img src="${img}" alt="${BV.esc(b.name)}" loading="lazy" onerror="this.src='https://cdn.brawlify.com/brawlers/borderless/${b.id}.png'" />
+                          <img src="${img}" alt="${BV.esc(b.name)}" loading="lazy" onerror="this.onerror=null;this.src='https://cdn.brawlify.com/brawlers/borderless/${b.id}.png'" />
                           <span class="cvd-lv-tag ${isMax ? "lv-11" : "lv-near"}">LV ${b.power}</span>
                         </button>
                       `;
@@ -1117,18 +1152,33 @@ function renderCoachWorkspace() {
   renderCoachTabContent();
 }
 
+const AMBIGUOUS_ENGLISH_BRAWLERS = new Set([
+  "MAX", "KIT", "BO", "ASH", "EVE", "SAM", "PAM", "MEG", "MOE", "GUS", "SHADE", "SURGE", "PEARL", "SPIKE", "CROW", "FRANK", "GENE", "GALE", "BELLE", "GRAY", "BERRY", "PENNY", "BULL", "COLT", "JACKY", "SANDY", "AMBER", "WILLOW", "CHARLIE", "CHUCK", "LILY", "PIPER",
+]);
+
 function extractMentionedBrawlersHtml(text) {
   const brawlers = COACH_STATE.profile?.brawlers || [];
   if (!text || !brawlers.length) return "";
-  const upper = text.toUpperCase();
+  const raw = String(text);
+  const upper = raw.toUpperCase();
   const found = [];
   const seen = new Set();
   for (const b of brawlers) {
     const nm = (b.name || "").toUpperCase();
-    if (!nm || nm.length < 3 || seen.has(nm)) continue;
-    // Word-boundary check so short names don't falsely match inside other words
+    if (!nm || nm.length < 2 || seen.has(nm)) continue;
     const escRe = nm.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    if (new RegExp(`(^|[^A-Z0-9])${escRe}([^A-Z0-9]|$)`).test(upper)) {
+    let matched = false;
+    if (AMBIGUOUS_ENGLISH_BRAWLERS.has(nm)) {
+      // For English words like "max" or "kit", require explicit bold (**Max** / **MAX**) or TitleCase/ALLCAPS mention
+      const titleNm = nm[0] + nm.slice(1).toLowerCase();
+      const escTitle = titleNm.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      matched =
+        new RegExp(`\\*\\*(?:${escRe}|${escTitle})\\*\\*`).test(raw) ||
+        new RegExp(`(^|[^A-Za-z0-9])(?:${escRe}|${escTitle})([^A-Za-z0-9]|$)`).test(raw);
+    } else {
+      matched = new RegExp(`(^|[^A-Z0-9])${escRe}([^A-Z0-9]|$)`).test(upper);
+    }
+    if (matched) {
       seen.add(nm);
       found.push(b);
       if (found.length >= 8) break;
@@ -1145,7 +1195,7 @@ function extractMentionedBrawlersHtml(text) {
             const isMax = b.power >= 11;
             return `
               <div class="ai-mb-card ${isMax ? "mb-ready" : "mb-locked"}">
-                <img src="${img}" alt="${BV.esc(b.name)}" loading="lazy" onerror="this.src='https://cdn.brawlify.com/brawlers/borderless/${b.id}.png'" />
+                <img src="${img}" alt="${BV.esc(b.name)}" loading="lazy" onerror="this.onerror=null;this.src='https://cdn.brawlify.com/brawlers/borderless/${b.id}.png'" />
                 <div class="ai-mb-info">
                   <strong>${BV.esc(b.name)}</strong>
                   <span>${isMax ? "✓ LV 11 Ranked" : `LV ${b.power} (Needs 11)`}</span>
@@ -1218,10 +1268,16 @@ function renderCoachFeed() {
   });
 }
 
+let coachAskSeq = 0;
+
 async function askAiCoach(question = "") {
+  const mySeq = ++coachAskSeq;
   const badge = document.getElementById("coach-status-badge");
   const btn = document.getElementById("coach-ask-btn");
   if (!COACH_STATE.profile) return;
+  const targetTag = COACH_STATE.profile.tag;
+  const targetType = COACH_STATE.type;
+  const startChatId = COACH_STATE.activeChatId;
 
   // Build multi-turn conversation history (oldest -> newest) from completed turns before adding the new one
   const historyTurns = [];
@@ -1253,12 +1309,20 @@ async function askAiCoach(question = "") {
     const res = await BV.apiFetch("/api/v1/coach", {
       method: "POST",
       body: JSON.stringify({
-        target_type: COACH_STATE.type,
-        tag: COACH_STATE.profile.tag,
+        target_type: targetType,
+        tag: targetTag,
         question,
         history: historyTurns,
       }),
     });
+    if (
+      mySeq !== coachAskSeq ||
+      COACH_STATE.profile?.tag !== targetTag ||
+      COACH_STATE.type !== targetType ||
+      COACH_STATE.activeChatId !== startChatId
+    ) {
+      return;
+    }
     entry.loading = false;
     if (res.usage) {
       COACH_STATE.usage = res.usage;
@@ -1273,15 +1337,25 @@ async function askAiCoach(question = "") {
       if (badge) badge.textContent = "UNAVAILABLE";
     }
   } catch (err) {
+    if (mySeq !== coachAskSeq) return;
     entry.loading = false;
-    entry.error = err.message || "Could not reach AI Coach.";
-    if (badge) badge.textContent = err.status === 429 ? "LIMIT REACHED" : "ERROR";
-    if (err.status === 429) refreshCoachUsage();
+    if (err?.status === 401) {
+      entry.error = "Your Google session expired — please sign in again to continue using Vault AI Coach.";
+      if (badge) badge.textContent = "SIGN IN";
+    } else {
+      entry.error = err.message || "Could not reach AI Coach.";
+      if (badge) badge.textContent = err.status === 429 ? "LIMIT REACHED" : "ERROR";
+      if (err.status === 429) refreshCoachUsage();
+    }
   } finally {
-    if (btn) btn.disabled = false;
-    renderCoachFeed();
+    if (mySeq === coachAskSeq) {
+      if (btn) btn.disabled = false;
+      renderCoachFeed();
+    }
   }
 }
+
+let consumedInitialUrlTab = false;
 
 async function loadCoachTarget(type, rawTag) {
   await BV.authReady;
@@ -1321,8 +1395,10 @@ async function loadCoachTarget(type, rawTag) {
     }
     COACH_STATE.type = type;
     COACH_STATE.tag = norm;
-    const urlTab = new URLSearchParams(window.location.search).get("tab");
-    COACH_STATE.subTab = urlTab && ["chat", "roadmap", "plan", "upgrade"].includes(urlTab) ? urlTab : "chat";
+    const validTabs = type === "club" ? ["chat", "plan"] : ["chat", "roadmap", "plan", "upgrade"];
+    const urlTab = !consumedInitialUrlTab ? new URLSearchParams(window.location.search).get("tab") : null;
+    consumedInitialUrlTab = true;
+    COACH_STATE.subTab = urlTab && validTabs.includes(urlTab) ? urlTab : "chat";
     COACH_STATE.profile = data;
     COACH_STATE.upgradeData = upgradeData;
 
@@ -1337,7 +1413,9 @@ async function loadCoachTarget(type, rawTag) {
     }
 
     renderCoachWorkspace();
-    if (isFirstTime && COACH_STATE.subTab === "chat") {
+    const coachPanel = document.getElementById("training-coach-panel");
+    const coachVisible = !coachPanel || !coachPanel.classList.contains("hidden");
+    if (isFirstTime && COACH_STATE.subTab === "chat" && coachVisible) {
       markChattedTarget(type, norm);
       askAiCoach("");
     }
@@ -1369,6 +1447,12 @@ document.addEventListener("DOMContentLoaded", async () => {
   const ws = document.getElementById("coach-workspace");
   const initCoachView = () => {
     if (!BV.getAuthUser()) {
+      COACH_STATE.profile = null;
+      COACH_STATE.upgradeData = null;
+      COACH_STATE.messages = [];
+      COACH_STATE.activeChatId = null;
+      COACH_STATE.usage = null;
+      _cloudChatsSyncedUid = null;
       ws.innerHTML = BV.renderAiAuthGate(
         "Sign in with Google to Use AI Coach",
         "Get personalized Vault AI coaching, your 4-stage Goal Roadmap, Action Plan, and Level 11 Upgrade Guide — 100% free with a Google account."

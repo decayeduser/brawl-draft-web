@@ -1,8 +1,8 @@
 // ============================================================================
-// BrawlVault Player & Club Lookup (Strict 50k-Avg Judging + Deep Match Info)
+// BrawlVault Player & Club Lookup (Live Community Benchmarks + Deep Match Info)
 // ============================================================================
 
-const GAME_AVG_TROPHIES = 50000;
+const DEFAULT_BENCHMARK_TROPHIES = 35000;
 
 const LOOKUP_STATE = {
   type: "player",
@@ -243,17 +243,19 @@ function computeStrictPlayerRating(p) {
   if (total >= 9.0) grade = "ESPORTS / MASTERS";
   else if (total >= 7.8) grade = "LEGENDARY";
   else if (total >= 6.6) grade = "ABOVE AVERAGE";
-  else if (total >= 5.2) grade = "AVERAGE (50K TIER)";
+  else if (total >= 5.2) grade = "AVERAGE TIER";
   else if (total >= 3.8) grade = "BELOW AVERAGE";
   else if (total >= 2.5) grade = "CASUAL / GRINDING";
+
+  const benchTrophies = p.community_benchmark?.median_trophies || DEFAULT_BENCHMARK_TROPHIES;
 
   return {
     score: total,
     grade,
-    benchmark_trophies: GAME_AVG_TROPHIES,
+    benchmark_trophies: benchTrophies,
     share_3v3_pct: Math.round(share3v3 * 100),
     breakdown: [
-      { label: "Trophies & Peak (50k Avg)", score: Number(trophyScore.toFixed(2)), max: 2.5 },
+      { label: "Trophies & Peak", score: Number(trophyScore.toFixed(2)), max: 2.5 },
       { label: "3v3 Experience", score: Number(expScore.toFixed(2)), max: 2.0 },
       { label: "Lv 11 Roster Depth", score: Number(rosterScore.toFixed(2)), max: 2.0 },
       { label: "Recent Win Rate", score: Number(wrScore.toFixed(2)), max: 2.0 },
@@ -267,7 +269,7 @@ function computeStrictClubRating(c) {
   const count = c.member_count || members.length || 0;
   const avgTrophies = c.avg_trophies || 0;
   const top5 = members.slice(0, 5);
-  const topAvg = top5.length ? top5.reduce((s, m) => s + m.trophies, 0) / top5.length : 0;
+  const topAvg = top5.length ? top5.reduce((s, m) => s + (m.trophies || 0), 0) / top5.length : 0;
 
   const avgScore = Math.min(5.0, (avgTrophies / 100000) * 5.0);
   const fillScore = Math.min(2.5, Math.pow(count / 30, 1.4) * 2.5);
@@ -278,15 +280,17 @@ function computeStrictClubRating(c) {
   if (total >= 8.8) grade = "ELITE / TOP LADDER";
   else if (total >= 7.4) grade = "COMPETITIVE";
   else if (total >= 6.0) grade = "ABOVE AVERAGE";
-  else if (total >= 4.8) grade = "AVERAGE (50K TIER)";
+  else if (total >= 4.8) grade = "AVERAGE TIER";
   else if (total >= 3.5) grade = "BELOW AVERAGE";
+
+  const benchTrophies = c.community_benchmark?.median_trophies || DEFAULT_BENCHMARK_TROPHIES;
 
   return {
     score: total,
     grade,
-    benchmark_trophies: GAME_AVG_TROPHIES,
+    benchmark_trophies: benchTrophies,
     breakdown: [
-      { label: "Avg Trophies (50k Avg)", score: Number(avgScore.toFixed(2)), max: 5.0 },
+      { label: "Avg Trophies", score: Number(avgScore.toFixed(2)), max: 5.0 },
       { label: "Roster Fill (/30)", score: Number(fillScore.toFixed(2)), max: 2.5 },
       { label: "Top 5 Aces", score: Number(topScore.toFixed(2)), max: 2.5 },
     ],
@@ -407,10 +411,14 @@ function enrichMatch(m) {
       verdictCls = "mv-bad";
       judgmentText = `Lost a ${lobbyAvgTrophies ? `${lobbyAvgTrophies.toLocaleString()} 🏆 ` : ""}match${starPlayerName ? ` — enemy/lobby MVP was ${starPlayerName} (${starPlayerBrawler || "SP"})` : ""}.`;
     }
-  } else {
+  } else if (m.result === "draw") {
     verdict = "DRAW";
     verdictCls = "mv-neutral";
     judgmentText = "Dead-even match ending in a draw.";
+  } else {
+    verdict = "OTHER";
+    verdictCls = "mv-neutral";
+    judgmentText = "Special mode or unrecorded match outcome.";
   }
 
   return {
@@ -439,12 +447,16 @@ function enrichMatch(m) {
 }
 
 // ============================================================================
-// Blunt Judging Verdict Builders (50,000 Trophy Benchmark)
+// Blunt Judging Verdict Builders (Live Community Benchmark)
 // ============================================================================
 function buildPlayerVerdict(p, rating, enrichedMatches) {
   const trophies = p.trophies || 0;
   const highest = p.highest_trophies || trophies;
-  const diff50k = trophies - GAME_AVG_TROPHIES;
+  const cb = p.community_benchmark;
+  const benchTrophies = cb?.median_trophies || DEFAULT_BENCHMARK_TROPHIES;
+  const benchK = Math.round(benchTrophies / 1000);
+  const diffBench = trophies - benchTrophies;
+  const benchTag = cb?.is_live ? `${benchK}k community avg` : `${benchK}k avg`;
   const bs = p.battle_stats || {};
   const v3 = p.victories_3v3 || 0;
   const sd = (p.solo_victories || 0) + (p.duo_victories || 0);
@@ -457,58 +469,58 @@ function buildPlayerVerdict(p, rating, enrichedMatches) {
     : null;
 
   let toneCls = "verdict-mid";
-  let badge = "50K AVERAGE TIER";
+  let badge = "AVERAGE TIER";
   let headline = "";
 
   if (rating.score >= 8.5) {
     toneCls = "verdict-elite";
     badge = "CERTIFIED ELITE";
-    headline = `Legit top-tier account (${trophies.toLocaleString()} 🏆) — comfortably clearing the 50k average across trophies, roster depth, and 3v3 mastery.`;
+    headline = `Legit top-tier account (${trophies.toLocaleString()} 🏆) — comfortably clearing the ${benchTrophies.toLocaleString()} 🏆 community benchmark across trophies, roster depth, and 3v3 mastery.`;
   } else if (rating.score >= 6.8) {
     toneCls = "verdict-good";
-    badge = "ABOVE 50K AVG";
-    headline = `Solid competitive account, clearly above the 50k game average — a few weak spots still separate you from true Masters/Esports territory.`;
+    badge = "ABOVE AVERAGE";
+    headline = `Solid competitive account, clearly above the ${benchTrophies.toLocaleString()} 🏆 benchmark — a few weak spots still separate you from true Masters/Esports territory.`;
   } else if (rating.score >= 5.2) {
     toneCls = "verdict-mid";
-    badge = "DEAD AVERAGE";
-    headline = `Right around the 50k game average. Playable in mid-ladder, nothing scary yet — push 70k+ trophies and 45+ Lv 11s to actually stand out.`;
+    badge = "COMPETITIVE MID";
+    headline = `Solid mid-ladder account around the ${benchTrophies.toLocaleString()} 🏆 mark — push 70k+ trophies and 45+ Lv 11s to truly stand out.`;
   } else if (rating.score >= 3.5) {
     toneCls = "verdict-warn";
-    badge = "BELOW 50K AVG";
-    headline = `Harsh truth: this account is noticeably below the 50,000 🏆 active-player average. You have major gaps in trophies, 3v3 wins, or Lv 11 depth.`;
+    badge = "DEVELOPING";
+    headline = `Room to grow vs the ${benchTrophies.toLocaleString()} 🏆 community benchmark — closing gaps in 3v3 wins and Lv 11 depth will jump your rating fast.`;
   } else {
     toneCls = "verdict-harsh";
     badge = "ROOKIE / CASUAL";
-    headline = `Way below the 50,000 🏆 benchmark (${formatSignedTrophies(diff50k)}). Still in beginner/casual territory — focus on maxing meta brawlers and 3v3 fundamentals.`;
+    headline = `Early progression stage (${formatSignedTrophies(diffBench)} vs ${benchTag}) — focus on maxing meta brawlers and 3v3 fundamentals.`;
   }
 
   const callouts = [];
 
-  // 1. Trophies vs 50k Benchmark
-  if (trophies < 25000) {
+  // 1. Trophies vs Community Benchmark
+  if (trophies < benchTrophies * 0.65) {
     callouts.push({
       tone: "bad",
-      text: `Trophies (${trophies.toLocaleString()} 🏆): ${Math.abs(diff50k).toLocaleString()} below the 50k average — most active players are already well past this.`,
+      text: `Trophies (${trophies.toLocaleString()} 🏆): ${Math.abs(diffBench).toLocaleString()} below the ${benchTrophies.toLocaleString()} 🏆 ${benchTag}.`,
     });
-  } else if (trophies < 48000) {
+  } else if (trophies < benchTrophies) {
     callouts.push({
       tone: "warn",
-      text: `Trophies (${trophies.toLocaleString()} 🏆): still ${Math.abs(diff50k).toLocaleString()} short of the 50,000 🏆 average line.`,
+      text: `Trophies (${trophies.toLocaleString()} 🏆): ${Math.abs(diffBench).toLocaleString()} short of the ${benchTrophies.toLocaleString()} 🏆 ${benchTag}.`,
     });
   } else if (trophies < 65000) {
     callouts.push({
       tone: "mid",
-      text: `Trophies (${trophies.toLocaleString()} 🏆): sitting right in the 50k average pack (${formatSignedTrophies(diff50k)} vs 50k). Push 70k+ to separate yourself.`,
+      text: `Trophies (${trophies.toLocaleString()} 🏆): ${formatSignedTrophies(diffBench)} vs the ${benchTrophies.toLocaleString()} 🏆 ${benchTag}. Push 70k+ to separate yourself.`,
     });
   } else if (trophies < 90000) {
     callouts.push({
       tone: "good",
-      text: `Trophies (${trophies.toLocaleString()} 🏆): ${formatSignedTrophies(diff50k)} above the 50k benchmark — strong ladder grind.`,
+      text: `Trophies (${trophies.toLocaleString()} 🏆): ${formatSignedTrophies(diffBench)} above the ${benchTag} — strong ladder grind.`,
     });
   } else {
     callouts.push({
       tone: "good",
-      text: `Trophies (${trophies.toLocaleString()} 🏆): massive ${formatSignedTrophies(diff50k)} above the 50k average — top-end trophy pusher.`,
+      text: `Trophies (${trophies.toLocaleString()} 🏆): massive ${formatSignedTrophies(diffBench)} above the ${benchTag} — top-end trophy pusher.`,
     });
   }
 
@@ -521,7 +533,7 @@ function buildPlayerVerdict(p, rating, enrichedMatches) {
   } else if (v3 < 5000) {
     callouts.push({
       tone: "warn",
-      text: `Light 3v3 experience: only ${v3.toLocaleString()} 3v3 wins (competitive 50k baseline is ~5,000+, elite is 15,000+).`,
+      text: `Light 3v3 experience: only ${v3.toLocaleString()} 3v3 wins (competitive baseline is ~5,000+, elite is 15,000+).`,
     });
   } else if (v3 >= 12000) {
     callouts.push({
@@ -531,20 +543,20 @@ function buildPlayerVerdict(p, rating, enrichedMatches) {
   }
 
   // 3. Lv 11 Roster check
-  if (p.power11_count < 15) {
+  if ((p.power11_count || 0) < 15) {
     callouts.push({
       tone: "bad",
-      text: `Tiny Lv 11 pool (${p.power11_count} / ${p.brawlers_owned}): way too shallow for Mythic/Legendary drafts where 35–40+ maxed brawlers is the norm.`,
+      text: `Tiny Lv 11 pool (${p.power11_count || 0} / ${p.brawlers_owned || 0}): way too shallow for Mythic/Legendary drafts where 35–40+ maxed brawlers is the norm.`,
     });
-  } else if (p.power11_count < 35) {
+  } else if ((p.power11_count || 0) < 35) {
     callouts.push({
       tone: "warn",
-      text: `Below-average Lv 11 depth (${p.power11_count} maxed, avg power ${p.avg_power}): you'll still get out-drafted on narrow map pools.`,
+      text: `Below-average Lv 11 depth (${p.power11_count || 0} maxed, avg power ${p.avg_power || 1}): you'll still get out-drafted on narrow map pools.`,
     });
-  } else if (p.power11_count >= 55) {
+  } else if ((p.power11_count || 0) >= 55) {
     callouts.push({
       tone: "good",
-      text: `Deep Ranked arsenal: ${p.power11_count} Level 11 brawlers (avg Lv ${p.avg_power}) — ready for any ban phase.`,
+      text: `Deep Ranked arsenal: ${p.power11_count || 0} Level 11 brawlers (avg Lv ${p.avg_power || 1}) — ready for any ban phase.`,
     });
   }
 
@@ -592,7 +604,9 @@ function buildPlayerVerdict(p, rating, enrichedMatches) {
     toneCls,
     badge,
     headline,
-    diff50k,
+    diff50k: diffBench,
+    benchTrophies,
+    benchTag,
     avgLobby,
     callouts: callouts.slice(0, 5),
   };
@@ -602,54 +616,58 @@ function buildClubVerdict(c, rating) {
   const members = c.members || [];
   const count = c.member_count || members.length || 0;
   const avg = c.avg_trophies || 0;
-  const diff50k = avg - GAME_AVG_TROPHIES;
+  const cb = c.community_benchmark;
+  const benchTrophies = cb?.median_trophies || DEFAULT_BENCHMARK_TROPHIES;
+  const benchK = Math.round(benchTrophies / 1000);
+  const diffBench = avg - benchTrophies;
+  const benchTag = cb?.is_live ? `${benchK}k community avg` : `${benchK}k avg`;
 
-  const sortedTr = members.map((m) => m.trophies).sort((a, b) => a - b);
+  const sortedTr = members.map((m) => m.trophies || 0).sort((a, b) => a - b);
   const median = sortedTr.length ? sortedTr[Math.floor(sortedTr.length / 2)] : 0;
-  const under30k = members.filter((m) => m.trophies < 30000).length;
-  const t30to50 = members.filter((m) => m.trophies >= 30000 && m.trophies < 50000).length;
-  const t50to65 = members.filter((m) => m.trophies >= 50000 && m.trophies < 65000).length;
-  const t65to80 = members.filter((m) => m.trophies >= 65000 && m.trophies < 80000).length;
-  const over80k = members.filter((m) => m.trophies >= 80000).length;
+  const under30k = members.filter((m) => (m.trophies || 0) < 30000).length;
+  const t30to50 = members.filter((m) => (m.trophies || 0) >= 30000 && (m.trophies || 0) < 50000).length;
+  const t50to65 = members.filter((m) => (m.trophies || 0) >= 50000 && (m.trophies || 0) < 65000).length;
+  const t65to80 = members.filter((m) => (m.trophies || 0) >= 65000 && (m.trophies || 0) < 80000).length;
+  const over80k = members.filter((m) => (m.trophies || 0) >= 80000).length;
   const top5Avg = members.length
-    ? Math.round(members.slice(0, 5).reduce((s, m) => s + m.trophies, 0) / Math.min(5, members.length))
+    ? Math.round(members.slice(0, 5).reduce((s, m) => s + (m.trophies || 0), 0) / Math.min(5, members.length))
     : 0;
   const bot5Avg = members.length
-    ? Math.round(members.slice(-5).reduce((s, m) => s + m.trophies, 0) / Math.min(5, members.length))
+    ? Math.round(members.slice(-5).reduce((s, m) => s + (m.trophies || 0), 0) / Math.min(5, members.length))
     : 0;
 
   let toneCls = "verdict-mid";
-  let badge = "50K AVERAGE CLAN";
+  let badge = "AVERAGE CLAN";
   let headline = "";
 
   if (rating.score >= 8.2) {
     toneCls = "verdict-elite";
     badge = "ELITE CLAN";
-    headline = `Legitimate powerhouse clan averaging ${avg.toLocaleString()} 🏆 (${formatSignedTrophies(diff50k)} vs the 50k benchmark).`;
+    headline = `Legitimate powerhouse clan averaging ${avg.toLocaleString()} 🏆 (${formatSignedTrophies(diffBench)} vs ${benchTag}).`;
   } else if (rating.score >= 6.4) {
     toneCls = "verdict-good";
-    badge = "ABOVE 50K AVG";
+    badge = "ABOVE AVERAGE";
     headline = `Above-average clan (${avg.toLocaleString()} 🏆 avg) — competitive core, just needs tighter bottom-end recruiting to break into elite tier.`;
   } else if (rating.score >= 4.8) {
     toneCls = "verdict-mid";
     badge = "AVERAGE CLAN";
-    headline = `Sitting right around the 50,000 🏆 average mark. Fine for Mega Pig, not intimidating on leaderboards yet.`;
+    headline = `Sitting around the ${benchTrophies.toLocaleString()} 🏆 benchmark. Fine for Mega Pig, not intimidating on leaderboards yet.`;
   } else {
     toneCls = "verdict-harsh";
-    badge = "BELOW 50K AVG";
-    headline = `Harsh truth: ${avg.toLocaleString()} 🏆 average is ${Math.abs(diff50k).toLocaleString()} below the 50k game average. Too many low-trophy or missing slots.`;
+    badge = "BELOW AVERAGE";
+    headline = `Harsh truth: ${avg.toLocaleString()} 🏆 average is ${Math.abs(diffBench).toLocaleString()} ${diffBench < 0 ? "below" : "from"} the ${benchTag}. Too many low-trophy or missing slots.`;
   }
 
   const callouts = [];
-  if (avg < 50000) {
+  if (avg < benchTrophies) {
     callouts.push({
       tone: "bad",
-      text: `Clan average is ${avg.toLocaleString()} 🏆 (${formatSignedTrophies(diff50k)} vs 50k game average) with a median member at ${median.toLocaleString()} 🏆.`,
+      text: `Clan average is ${avg.toLocaleString()} 🏆 (${formatSignedTrophies(diffBench)} vs ${benchTag}) with a median member at ${median.toLocaleString()} 🏆.`,
     });
   } else {
     callouts.push({
       tone: "good",
-      text: `Clan average beats the 50k benchmark (${formatSignedTrophies(diff50k)}) with a median member at ${median.toLocaleString()} 🏆.`,
+      text: `Clan average beats the ${benchTag} (${formatSignedTrophies(diffBench)}) with a median member at ${median.toLocaleString()} 🏆.`,
     });
   }
 
@@ -685,7 +703,9 @@ function buildClubVerdict(c, rating) {
     toneCls,
     badge,
     headline,
-    diff50k,
+    diff50k: diffBench,
+    benchTrophies,
+    benchTag,
     median,
     top5Avg,
     bot5Avg,
@@ -702,6 +722,7 @@ function buildClubVerdict(c, rating) {
 
 function renderVerdictCard(title, verdict, extraHtml = "") {
   const diffCls = verdict.diff50k >= 0 ? "vdiff-pos" : "vdiff-neg";
+  const benchTag = verdict.benchTag || "community avg";
   return `
     <section class="panel verdict-panel ${verdict.toneCls}">
       <div class="verdict-top">
@@ -711,7 +732,7 @@ function renderVerdictCard(title, verdict, extraHtml = "") {
         </div>
         <div class="verdict-badges">
           <span class="verdict-badge">${BV.esc(verdict.badge)}</span>
-          <span class="verdict-diff ${diffCls}">${formatSignedTrophies(verdict.diff50k)} vs 50k avg</span>
+          <span class="verdict-diff ${diffCls}">${formatSignedTrophies(verdict.diff50k)} vs ${BV.esc(benchTag)}</span>
         </div>
       </div>
       ${extraHtml}
@@ -819,32 +840,33 @@ function generatePlayerCoaching(p, rating) {
       summary: `Currently ${rosterItem.score}/${rosterItem.max} pts (${p.power11_count} Lv11, ${lv10s.length} Lv10, ${lv9s.length} Lv9, ${lvLow.length} Lv1–8).`,
       metrics,
       steps,
-      ctaHref: "/upgrade/",
+      ctaHref: "/training/?tab=upgrade",
       ctaLabel: "Open Full Upgrade Guide & Builds →",
     });
   }
 
-  // 2. Trophies & 50k Benchmark
+  // 2. Trophies & Community Benchmark
   const trophyItem = getBreakdownItem(rating, "Trophies");
-  const under300 = brawlers.filter((b) => b.trophies < 300);
-  const mid300to599 = brawlers.filter((b) => b.trophies >= 300 && b.trophies < 600);
-  const mid600to999 = brawlers.filter((b) => b.trophies >= 600 && b.trophies < 1000);
-  const over1k = brawlers.filter((b) => b.trophies >= 1000);
+  const benchTrophies = p.community_benchmark?.median_trophies || DEFAULT_BENCHMARK_TROPHIES;
+  const under300 = brawlers.filter((b) => (b.trophies || 0) < 300);
+  const mid300to599 = brawlers.filter((b) => (b.trophies || 0) >= 300 && (b.trophies || 0) < 600);
+  const mid600to999 = brawlers.filter((b) => (b.trophies || 0) >= 600 && (b.trophies || 0) < 1000);
+  const over1k = brawlers.filter((b) => (b.trophies || 0) >= 1000);
   const easyFarm = brawlers
-    .filter((b) => b.trophies < 700)
-    .sort((a, b) => (b.power >= 9 ? 1 : 0) - (a.power >= 9 ? 1 : 0) || a.trophies - b.trophies);
+    .filter((b) => (b.trophies || 0) < 700)
+    .sort((a, b) => (b.power >= 9 ? 1 : 0) - (a.power >= 9 ? 1 : 0) || (a.trophies || 0) - (b.trophies || 0));
 
   if (trophyItem.gap >= 0.1) {
     const milestones = [25000, 35000, 50000, 65000, 80000, 100000];
-    const nextMs = milestones.find((m) => m > p.trophies) || p.trophies + 10000;
-    const diff = nextMs - p.trophies;
+    const nextMs = milestones.find((m) => m > (p.trophies || 0)) || (p.trophies || 0) + 10000;
+    const diff = nextMs - (p.trophies || 0);
     const farmTop5 = easyFarm.slice(0, 5);
-    const estFarmGain = farmTop5.reduce((sum, b) => sum + Math.max(0, 700 - b.trophies), 0);
-    const belowPeak = Math.max(0, p.highest_trophies - p.trophies);
+    const estFarmGain = farmTop5.reduce((sum, b) => sum + Math.max(0, 700 - (b.trophies || 0)), 0);
+    const belowPeak = Math.max(0, (p.highest_trophies || 0) - (p.trophies || 0));
 
     const steps = [];
-    if (p.trophies < GAME_AVG_TROPHIES) {
-      steps.push(`You're ${(GAME_AVG_TROPHIES - p.trophies).toLocaleString()} 🏆 under the 50,000 🏆 average benchmark — reaching 50k is your first real baseline.`);
+    if ((p.trophies || 0) < benchTrophies) {
+      steps.push(`You're ${(benchTrophies - (p.trophies || 0)).toLocaleString()} 🏆 under the ${benchTrophies.toLocaleString()} 🏆 community benchmark — crossing it is your first real baseline.`);
     }
     if (farmTop5.length) {
       const picks = farmTop5.map((b) => `${b.name} (${b.trophies} → 700 🏆, Lv ${b.power})`).join(" • ");
@@ -855,15 +877,16 @@ function generatePlayerCoaching(p, rating) {
     }
     steps.push(`Distribution: ${under300.length} under 300 🏆 • ${mid300to599.length} at 300–599 • ${mid600to999.length} at 600–999 • ${over1k.length} at 1,000+.`);
 
+    const benchK = Math.round(benchTrophies / 1000);
     tips.push({
       impact: trophyItem.gap,
-      category: "TROPHIES VS 50K AVG",
-      tag: p.trophies < GAME_AVG_TROPHIES ? "BELOW 50K AVG" : trophyItem.gap >= 0.8 ? "HIGH IMPACT" : "STEADY GAIN",
+      category: `TROPHIES VS ${benchK}K AVG`,
+      tag: (p.trophies || 0) < benchTrophies ? `BELOW ${benchK}K AVG` : trophyItem.gap >= 0.8 ? "HIGH IMPACT" : "STEADY GAIN",
       title: `Push +${diff.toLocaleString()} 🏆 to Hit ${nextMs.toLocaleString()} Trophies`,
-      summary: `Currently ${trophyItem.score}/${trophyItem.max} pts — 50,000 🏆 is average (1.25/2.5), maxes at 100,000+ 🏆.`,
+      summary: `Currently ${trophyItem.score}/${trophyItem.max} pts — benchmark ${benchTrophies.toLocaleString()} 🏆, maxes at 100,000+ 🏆.`,
       metrics: [
-        { label: "Current", value: `🏆 ${p.trophies.toLocaleString()}` },
-        { label: "vs 50k Avg", value: formatSignedTrophies(p.trophies - GAME_AVG_TROPHIES) },
+        { label: "Current", value: `🏆 ${(p.trophies || 0).toLocaleString()}` },
+        { label: `vs ${benchK}k Avg`, value: formatSignedTrophies((p.trophies || 0) - benchTrophies) },
         { label: "< 600 Pool", value: `${under300.length + mid300to599.length} brawlers` },
         { label: "Top 5 Farm", value: `+${estFarmGain.toLocaleString()} 🏆` },
         { label: "Score Room", value: `+${trophyItem.gap.toFixed(2)} pts` },
@@ -1048,18 +1071,21 @@ function generateClubCoaching(c, rating) {
   const tips = [];
   const members = c.members || [];
   const count = c.member_count || members.length;
+  const avgTrophies = c.avg_trophies || 0;
+  const benchTrophies = c.community_benchmark?.median_trophies || DEFAULT_BENCHMARK_TROPHIES;
+  const benchK = Math.round(benchTrophies / 1000);
 
-  const t65k = members.filter((m) => m.trophies >= 65000).length;
-  const t50k = members.filter((m) => m.trophies >= 50000 && m.trophies < 65000).length;
-  const t30k = members.filter((m) => m.trophies >= 30000 && m.trophies < 50000).length;
-  const tUnder30k = members.filter((m) => m.trophies < 30000).length;
+  const t65k = members.filter((m) => (m.trophies || 0) >= 65000).length;
+  const t50k = members.filter((m) => (m.trophies || 0) >= 50000 && (m.trophies || 0) < 65000).length;
+  const t30k = members.filter((m) => (m.trophies || 0) >= 30000 && (m.trophies || 0) < 50000).length;
+  const tUnder30k = members.filter((m) => (m.trophies || 0) < 30000).length;
 
   // 1. Roster Fill (/30)
   const fillItem = getBreakdownItem(rating, "Roster Fill");
   const openSlots = Math.max(0, 30 - count);
   if (openSlots > 0) {
-    const recReq = Math.max(20000, Math.round((Math.max(c.avg_trophies, 40000) * 0.8) / 1000) * 1000);
-    const projTrophyGain = openSlots * Math.max(c.avg_trophies, GAME_AVG_TROPHIES);
+    const recReq = Math.max(20000, Math.round((Math.max(avgTrophies, benchTrophies) * 0.8) / 1000) * 1000);
+    const projTrophyGain = openSlots * Math.max(avgTrophies, benchTrophies);
     tips.push({
       impact: fillItem.gap + 0.4,
       category: "ROSTER FILL (/30)",
@@ -1073,40 +1099,40 @@ function generateClubCoaching(c, rating) {
         { label: "Score Room", value: `+${fillItem.gap.toFixed(2)} pts` },
       ],
       steps: [
-        `Recruit ${openSlots} active 50k+ players to add ~+${projTrophyGain.toLocaleString()} 🏆 total clan trophies and +${fillItem.gap.toFixed(2)} rating pts.`,
-        c.type === "closed"
+        `Recruit ${openSlots} active ${benchK}k+ players to add ~+${projTrophyGain.toLocaleString()} 🏆 total clan trophies and +${fillItem.gap.toFixed(2)} rating pts.`,
+        (c.type || "") === "closed"
           ? `Clan is CLOSED — switch to "Invite Only" with Required Trophies at ${recReq.toLocaleString()} 🏆.`
           : `Set Required Trophies near ${recReq.toLocaleString()} 🏆 to attract active players who pull your average up.`,
       ],
     });
   }
 
-  // 2. Average Trophies vs 50k Benchmark
+  // 2. Average Trophies vs Community Benchmark
   const avgItem = getBreakdownItem(rating, "Avg Trophies");
   if (avgItem.gap >= 0.15 && members.length >= 5) {
     const top5 = members.slice(0, 5);
     const bottom5 = members.slice(-5);
-    const top5Avg = Math.round(top5.reduce((s, m) => s + m.trophies, 0) / top5.length);
-    const bot5Avg = Math.round(bottom5.reduce((s, m) => s + m.trophies, 0) / bottom5.length);
+    const top5Avg = Math.round(top5.reduce((s, m) => s + (m.trophies || 0), 0) / top5.length);
+    const bot5Avg = Math.round(bottom5.reduce((s, m) => s + (m.trophies || 0), 0) / bottom5.length);
     const spread = top5Avg - bot5Avg;
-    const suggestedMin = Math.max(35000, Math.round((Math.max(c.avg_trophies, GAME_AVG_TROPHIES) * 0.9) / 1000) * 1000);
+    const suggestedMin = Math.max(25000, Math.round((Math.max(avgTrophies, benchTrophies) * 0.9) / 1000) * 1000);
     const bot3 = members.slice(-3);
-    const bot3Sum = bot3.reduce((s, m) => s + m.trophies, 0);
-    const simNewAvg = Math.round((c.trophies - bot3Sum + 3 * suggestedMin) / Math.max(count, 1));
-    const simGain = Math.max(0, simNewAvg - c.avg_trophies);
-    const lowestNames = [...bot3].reverse().map((m) => `${m.name} (${m.trophies.toLocaleString()} 🏆)`).join(" • ");
+    const bot3Sum = bot3.reduce((s, m) => s + (m.trophies || 0), 0);
+    const simNewAvg = Math.round(((c.trophies || 0) - bot3Sum + 3 * suggestedMin) / Math.max(count, 1));
+    const simGain = Math.max(0, simNewAvg - avgTrophies);
+    const lowestNames = [...bot3].reverse().map((m) => `${m.name || "Member"} (${(m.trophies || 0).toLocaleString()} 🏆)`).join(" • ");
 
-    const nextAvgTarget = c.avg_trophies < 50000 ? 50000 : Math.min(100000, Math.round((c.avg_trophies + 10000) / 1000) * 1000);
+    const nextAvgTarget = avgTrophies < benchTrophies ? benchTrophies : Math.min(100000, Math.round((avgTrophies + 10000) / 1000) * 1000);
 
     tips.push({
       impact: avgItem.gap,
-      category: "AVG TROPHIES VS 50K BENCHMARK",
-      tag: c.avg_trophies < 50000 ? "BELOW 50K AVG" : "CORE GROWTH",
-      title: `Raise Clan Average (${c.avg_trophies.toLocaleString()} → ${nextAvgTarget.toLocaleString()} 🏆)`,
-      summary: `Worth 5.0 / 10 of Clan Rating (50k = 2.5/5.0 avg, 100k = max) — currently ${avgItem.score}/${avgItem.max} pts.`,
+      category: `AVG TROPHIES VS ${benchK}K BENCHMARK`,
+      tag: avgTrophies < benchTrophies ? `BELOW ${benchK}K AVG` : "CORE GROWTH",
+      title: `Raise Clan Average (${avgTrophies.toLocaleString()} → ${nextAvgTarget.toLocaleString()} 🏆)`,
+      summary: `Worth 5.0 / 10 of Clan Rating (${benchTrophies.toLocaleString()} community avg, 100k = max) — currently ${avgItem.score}/${avgItem.max} pts.`,
       metrics: [
-        { label: "Clan Avg", value: `${c.avg_trophies.toLocaleString()}` },
-        { label: "vs 50k Avg", value: formatSignedTrophies(c.avg_trophies - GAME_AVG_TROPHIES) },
+        { label: "Clan Avg", value: `${avgTrophies.toLocaleString()}` },
+        { label: `vs ${benchK}k Avg`, value: formatSignedTrophies(avgTrophies - benchTrophies) },
         { label: "Top 5 Avg", value: `${top5Avg.toLocaleString()}` },
         { label: "Bottom 5 Avg", value: `${bot5Avg.toLocaleString()}` },
         { label: "Score Room", value: `+${avgItem.gap.toFixed(2)} pts` },
@@ -1114,9 +1140,9 @@ function generateClubCoaching(c, rating) {
       steps: [
         `Breakdown: ${t65k} at 65k+ • ${t50k} at 50k–65k • ${t30k} at 30k–50k • ${tUnder30k} under 30k.`,
         spread >= 15000
-          ? `Lowest 3 members: ${lowestNames}. Replacing inactive bottom slots with ${suggestedMin.toLocaleString()}+ 🏆 recruits jumps clan avg from ${c.avg_trophies.toLocaleString()} → ${simNewAvg.toLocaleString()} 🏆 (+${simGain.toLocaleString()} 🏆).`
+          ? `Lowest 3 members: ${lowestNames}. Replacing inactive bottom slots with ${suggestedMin.toLocaleString()}+ 🏆 recruits jumps clan avg from ${avgTrophies.toLocaleString()} → ${simNewAvg.toLocaleString()} 🏆 (+${simGain.toLocaleString()} 🏆).`
           : `Tight ${spread.toLocaleString()} 🏆 roster spread — run a weekly trophy push target together.`,
-        `Raise Required Trophies toward ${suggestedMin.toLocaleString()} 🏆 so every new recruit pushes the clan above the 50k line.`,
+        `Raise Required Trophies toward ${suggestedMin.toLocaleString()} 🏆 so every new recruit pulls the clan average up.`,
       ],
     });
   }
@@ -1199,7 +1225,7 @@ function renderParticipantButton(pl) {
   const spTag = pl.is_star_player ? `<span class="sp-badge">★ SP</span>` : "";
   return `
     <button type="button" class="match-player-btn ${selfCls}" data-player-tag="${BV.esc(pl.tag)}">
-      ${pl.portrait ? `<img src="${pl.portrait}" alt="${BV.esc(pl.brawler)}" onerror="this.style.display='none'" />` : `<div class="match-img-empty">?</div>`}
+      ${pl.portrait ? `<img src="${BV.resolvePortraitUrl(pl.portrait, pl.brawler_id)}" alt="${BV.esc(pl.brawler)}" onerror="this.onerror=null;this.style.display='none'" />` : `<div class="match-img-empty">?</div>`}
       <div class="mp-info">
         <div class="mp-name-line">
           <strong>${BV.esc(pl.name)}</strong>
@@ -1284,7 +1310,7 @@ function renderTeamPreviewMini(em) {
       .slice(0, 3)
       .map((pl) =>
         pl.portrait
-          ? `<img src="${pl.portrait}" alt="${BV.esc(pl.brawler)}" title="${BV.esc(`${pl.name} (${pl.brawler} Lv${pl.power})`)}" class="${pl.is_self ? "mini-self" : ""}" onerror="this.style.display='none'" />`
+          ? `<img src="${BV.resolvePortraitUrl(pl.portrait, pl.brawler_id)}" alt="${BV.esc(pl.brawler)}" title="${BV.esc(`${pl.name} (${pl.brawler} Lv${pl.power})`)}" class="${pl.is_self ? "mini-self" : ""}" onerror="this.onerror=null;this.style.display='none'" />`
           : ""
       )
       .join("");
@@ -1372,7 +1398,7 @@ function renderMatchesSummaryBlock(enriched) {
                   const tot = Math.max(1, b.w + b.l);
                   const wr = Math.round((b.w / tot) * 100);
                   return `<span class="rbs-chip">
-                    ${b.portrait ? `<img src="${b.portrait}" alt="" onerror="this.style.display='none'" />` : ""}
+                    ${b.portrait ? `<img src="${BV.resolvePortraitUrl(b.portrait, b.brawler_id)}" alt="" onerror="this.onerror=null;this.style.display='none'" />` : ""}
                     <strong>${BV.esc(b.name)}</strong>
                     <span class="${wr >= 55 ? "green-text" : wr < 45 ? "red-text" : ""}">${b.w}W-${b.l}L (${wr}%)</span>
                     ${b.sp ? `<span class="gold-text">★${b.sp}</span>` : ""}
@@ -1439,7 +1465,9 @@ function renderPlayerSubTab() {
                   ? "WIN"
                   : em.result === "defeat"
                     ? "LOSS"
-                    : "DRAW";
+                    : em.result === "draw"
+                      ? "DRAW"
+                      : "OTHER";
             const trophyChip =
               typeof em.trophy_change === "number"
                 ? `<span class="match-trophy ${em.trophy_change >= 0 ? "pos" : "neg"}">${em.trophy_change >= 0 ? "+" : ""}${em.trophy_change} 🏆</span>`
@@ -1454,7 +1482,7 @@ function renderPlayerSubTab() {
             return `
               <div class="match-card ${resClass}" data-match-idx="${idx}">
                 <button type="button" class="match-row match-row-toggle" aria-expanded="false">
-                  ${em.portrait ? `<img src="${em.portrait}" alt="${BV.esc(em.brawler)}" onerror="this.style.display='none'" />` : `<div class="match-img-empty">?</div>`}
+                  ${em.portrait ? `<img src="${BV.resolvePortraitUrl(em.portrait, em.brawler_id)}" alt="${BV.esc(em.brawler)}" onerror="this.onerror=null;this.style.display='none'" />` : `<div class="match-img-empty">?</div>`}
                   <div class="match-info">
                     <div class="match-title">
                       <strong>${BV.esc(em.brawler || "Brawler")}</strong>
@@ -1532,10 +1560,10 @@ function renderPlayerSubTab() {
               src="${BV.resolvePortraitUrl(b.portrait, b.id)}"
               alt="${BV.esc(b.name)}"
               loading="lazy"
-              onerror="this.src='https://cdn.brawlify.com/brawlers/borderless/${b.id}.png'"
+              onerror="this.onerror=null;this.src='https://cdn.brawlify.com/brawlers/borderless/${b.id}.png'"
             />
             <div class="pb-name">${BV.esc(b.name)}</div>
-            <div class="pb-trophies">🏆 ${b.trophies.toLocaleString()}</div>
+            <div class="pb-trophies">🏆 ${(b.trophies || 0).toLocaleString()}</div>
           </div>
         `
       )
@@ -1571,10 +1599,10 @@ function renderGoalRoadmap(p, rating) {
     },
     {
       num: 2,
-      name: "Stage 2: Beat the 50k Game Average",
+      name: "Stage 2: 50K Trophy Milestone",
       tag: "50K • 35 LV11",
       goals: [
-        { label: "Cross 50,000 🏆 (Game Average Line)", cur: trophies, target: 50000, done: trophies >= 50000, fmt: (v) => `${v.toLocaleString()} / 50,000` },
+        { label: "Cross 50,000 🏆 Milestone", cur: trophies, target: 50000, done: trophies >= 50000, fmt: (v) => `${v.toLocaleString()} / 50,000` },
         { label: "Max 35 Level 11 Brawlers", cur: p11, target: 35, done: p11 >= 35, fmt: (v) => `${v} / 35` },
         { label: "Hit 5,000 3v3 Victories", cur: v3, target: 5000, done: v3 >= 5000, fmt: (v) => `${v.toLocaleString()} / 5,000` },
         { label: "Push 10 Brawlers to 1,000+ 🏆", cur: maxTier, target: 10, done: maxTier >= 10, fmt: (v) => `${v} / 10` },
@@ -1585,7 +1613,7 @@ function renderGoalRoadmap(p, rating) {
       name: "Stage 3: Competitive Legendary Tier",
       tag: "75K • 55 LV11",
       goals: [
-        { label: "Reach 75,000 🏆 (+25k above avg)", cur: trophies, target: 75000, done: trophies >= 75000, fmt: (v) => `${v.toLocaleString()} / 75,000` },
+        { label: "Reach 75,000 🏆 Competitive Mark", cur: trophies, target: 75000, done: trophies >= 75000, fmt: (v) => `${v.toLocaleString()} / 75,000` },
         { label: "Max 55 Level 11 Brawlers", cur: p11, target: 55, done: p11 >= 55, fmt: (v) => `${v} / 55` },
         { label: "Hit 10,000 3v3 Victories", cur: v3, target: 10000, done: v3 >= 10000, fmt: (v) => `${v.toLocaleString()} / 10,000` },
         { label: "Push 25 Brawlers to 1,000+ 🏆", cur: maxTier, target: 25, done: maxTier >= 25, fmt: (v) => `${v} / 25` },
@@ -1627,7 +1655,7 @@ function renderGoalRoadmap(p, rating) {
       `<strong>Upgrade Priority:</strong> Finish <strong>${BV.esc(pick.name)}</strong> (Lv ${pick.power} → 11: ${cost.coins.toLocaleString()} Coins / ${cost.pp.toLocaleString()} PP) and equip its pro build.`
     );
   } else {
-    weeklyTasks.push(`<strong>Upgrade Priority:</strong> Open the <a href="/upgrade/" style="color:var(--gold);">Upgrade Guide</a> and push your #1 S-tier brawler straight to Lv 11.`);
+    weeklyTasks.push(`<strong>Upgrade Priority:</strong> Open the <a href="/training/?tab=upgrade" style="color:var(--gold);">Upgrade Guide</a> and push your #1 S-tier brawler straight to Lv 11.`);
   }
 
   if (near1k.length) {
@@ -1637,7 +1665,7 @@ function renderGoalRoadmap(p, rating) {
     );
   } else if (easyFarm.length) {
     const names = easyFarm.slice(0, 3).map((b) => `${BV.esc(b.name)} (${b.trophies} 🏆)`).join(", ");
-    weeklyTasks.push(`<strong>Fastest Trophy Gain:</strong> Farm ${names} up to 600 🏆 in 3v3 modes to climb toward ${trophies < 50000 ? "the 50k average" : "your next milestone"}.`);
+    weeklyTasks.push(`<strong>Fastest Trophy Gain:</strong> Farm ${names} up to 600 🏆 in 3v3 modes to climb toward your next milestone.`);
   }
 
   if (share3v3 < 55) {
@@ -1777,7 +1805,7 @@ function renderProgressTrackerSection(history, metric) {
     const padY = 20;
     const minV = Math.min(...vals);
     const maxV = Math.max(...vals);
-    const span = Math.max(maxV - minV, metric === "rating_score" ? 0.5 : 50);
+    const span = Math.max(maxV - minV, metric === "rating_score" ? 0.5 : metric === "power11_count" ? 5 : 50);
 
     const pts = vals.map((v, i) => {
       const x = padX + (i / (vals.length - 1)) * (w - padX * 2);
@@ -1789,7 +1817,7 @@ function renderProgressTrackerSection(history, metric) {
     const areaPath = `${linePath} L${pts[pts.length - 1].x.toFixed(1)},${h - padY} L${pts[0].x.toFixed(1)},${h - padY} Z`;
 
     chartSvg = `
-      <svg class="progress-svg" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" role="img" aria-label="${BV.esc(cfg.label)} history chart">
+      <svg class="progress-svg" viewBox="0 0 ${w} ${h}" preserveAspectRatio="xMidYMid meet" role="img" aria-label="${BV.esc(cfg.label)} history chart">
         <defs>
           <linearGradient id="progGrad" x1="0" y1="0" x2="0" y2="1">
             <stop offset="0%" stop-color="${cfg.color}" stop-opacity="0.35" />
@@ -1803,7 +1831,7 @@ function renderProgressTrackerSection(history, metric) {
         ${pts
           .map(
             (pt) =>
-              `<circle cx="${pt.x.toFixed(1)}" cy="${pt.y.toFixed(1)}" r="4.5" fill="${cfg.color}" stroke="#0b0f26" stroke-width="2"><title>${pt.day}: ${cfg.fmt(pt.v)}</title></circle>`
+              `<circle cx="${pt.x.toFixed(1)}" cy="${pt.y.toFixed(1)}" r="4.5" fill="${cfg.color}" stroke="#0b0f26" stroke-width="2"><title>${BV.esc(pt.day)}: ${BV.esc(cfg.fmt(pt.v))}</title></circle>`
           )
           .join("")}
       </svg>
@@ -1853,25 +1881,28 @@ function renderCompareResult(p1, p2) {
 
   const rows = [
     { label: "Strict BrawlVault Rating", v1: r1.score, v2: r2.score, fmt: (v) => `${v.toFixed(1)} / 10` },
-    { label: "Trophies (50k Avg)", v1: p1.trophies, v2: p2.trophies, fmt: (v) => `🏆 ${v.toLocaleString()}` },
-    { label: "Peak Trophies", v1: p1.highest_trophies, v2: p2.highest_trophies, fmt: (v) => v.toLocaleString() },
-    { label: "3v3 Victories", v1: p1.victories_3v3, v2: p2.victories_3v3, fmt: (v) => v.toLocaleString() },
+    { label: "Trophies", v1: p1.trophies || 0, v2: p2.trophies || 0, fmt: (v) => `🏆 ${v.toLocaleString()}` },
+    { label: "Peak Trophies", v1: p1.highest_trophies || 0, v2: p2.highest_trophies || 0, fmt: (v) => v.toLocaleString() },
+    { label: "3v3 Victories", v1: p1.victories_3v3 || 0, v2: p2.victories_3v3 || 0, fmt: (v) => v.toLocaleString() },
     { label: "3v3 Share (%)", v1: r1.share_3v3_pct, v2: r2.share_3v3_pct, fmt: (v) => `${v}%` },
-    { label: "Level 11 Brawlers", v1: p1.power11_count, v2: p2.power11_count, fmt: (v) => `${v}` },
-    { label: "1,000+ Trophy Brawlers", v1: p1.max_tier_brawlers, v2: p2.max_tier_brawlers, fmt: (v) => `${v}` },
-    { label: "Recent Win Rate", v1: bs1.win_rate ?? -1, v2: bs2.win_rate ?? -1, fmt: (v) => (v >= 0 ? `${v}%` : "N/A") },
-    { label: "Star Player Rate", v1: bs1.star_player_rate ?? -1, v2: bs2.star_player_rate ?? -1, fmt: (v) => (v >= 0 ? `${v}%` : "N/A") },
+    { label: "Level 11 Brawlers", v1: p1.power11_count || 0, v2: p2.power11_count || 0, fmt: (v) => `${v}` },
+    { label: "1,000+ Trophy Brawlers", v1: p1.max_tier_brawlers || 0, v2: p2.max_tier_brawlers || 0, fmt: (v) => `${v}` },
+    { label: "Recent Win Rate", v1: bs1.win_rate ?? null, v2: bs2.win_rate ?? null, fmt: (v) => (v != null ? `${v}%` : "N/A") },
+    { label: "Star Player Rate", v1: bs1.star_player_rate ?? null, v2: bs2.star_player_rate ?? null, fmt: (v) => (v != null ? `${v}%` : "N/A") },
   ];
 
   let p1Wins = 0;
   let p2Wins = 0;
   rows.forEach((row) => {
+    if (row.v1 == null || row.v2 == null) return;
     if (row.v1 > row.v2) p1Wins += 1;
     else if (row.v2 > row.v1) p2Wins += 1;
   });
 
-  const winner =
-    r1.score > r2.score || (r1.score === r2.score && p1Wins >= p2Wins)
+  const isTie = r1.score === r2.score && p1Wins === p2Wins;
+  const winner = isTie
+    ? { p: null, r: null, side: 0, margin: 0 }
+    : r1.score > r2.score || (r1.score === r2.score && p1Wins > p2Wins)
       ? { p: p1, r: r1, side: 1, margin: Number((r1.score - r2.score).toFixed(1)) }
       : { p: p2, r: r2, side: 2, margin: Number((r2.score - r1.score).toFixed(1)) };
 
@@ -1881,13 +1912,13 @@ function renderCompareResult(p1, p2) {
   resultEl.innerHTML = `
     <section class="panel compare-hero">
       <div class="compare-banner-top">
-        <span class="verdict-eyebrow">⚔ 1V1 ACCOUNT BATTLE • 50K AVG BENCHMARK</span>
+        <span class="verdict-eyebrow">⚔ 1V1 ACCOUNT BATTLE • LIVE COMMUNITY BENCHMARK</span>
         <button type="button" id="copy-compare-link" class="btn btn-ghost btn-sm">🔗 Copy 1v1 Link</button>
       </div>
 
       <div class="compare-players-row">
         <button type="button" class="cmp-player-card ${winner.side === 1 ? "cmp-winner" : ""}" data-inspect-tag="${BV.esc(p1.tag)}">
-          ${winner.side === 1 ? '<span class="cmp-crown">👑 WINNER</span>' : ""}
+          ${winner.side === 1 ? '<span class="cmp-crown">👑 WINNER</span>' : isTie ? '<span class="cmp-crown">🤝 TIE</span>' : ""}
           <h3 class="brawl-title">${BV.esc(p1.name)}</h3>
           <div class="profile-tag">${BV.esc(p1.tag)}</div>
           <div class="cmp-big-score">${r1.score.toFixed(1)}<small>/10</small></div>
@@ -1895,13 +1926,13 @@ function renderCompareResult(p1, p2) {
         </button>
 
         <div class="cmp-vs-center">
-          <div class="brawl-title cmp-vs-text">VS</div>
+          <div class="brawl-title cmp-vs-text">${isTie ? "TIE" : "VS"}</div>
           <div class="cmp-tally">${p1Wins} – ${p2Wins}</div>
           <div class="muted-tag">Categories Won</div>
         </div>
 
         <button type="button" class="cmp-player-card ${winner.side === 2 ? "cmp-winner" : ""}" data-inspect-tag="${BV.esc(p2.tag)}">
-          ${winner.side === 2 ? '<span class="cmp-crown">👑 WINNER</span>' : ""}
+          ${winner.side === 2 ? '<span class="cmp-crown">👑 WINNER</span>' : isTie ? '<span class="cmp-crown">🤝 TIE</span>' : ""}
           <h3 class="brawl-title">${BV.esc(p2.name)}</h3>
           <div class="profile-tag">${BV.esc(p2.tag)}</div>
           <div class="cmp-big-score">${r2.score.toFixed(1)}<small>/10</small></div>
@@ -1910,20 +1941,25 @@ function renderCompareResult(p1, p2) {
       </div>
 
       <div class="cmp-verdict-line">
-        <strong>VERDICT:</strong> <strong>${BV.esc(winner.p.name)}</strong> wins this 1v1${
-          winner.margin >= 1.5
-            ? ` convincingly (+${winner.margin} rating pts ahead) — not even close.`
-            : winner.margin >= 0.4
-              ? ` by +${winner.margin} rating pts (${p1Wins}–${p2Wins} across categories).`
-              : ` in a razor-close matchup (${p1Wins}–${p2Wins} across categories).`
+        ${
+          isTie
+            ? `<strong>VERDICT:</strong> Dead heat! <strong>${BV.esc(p1.name)}</strong> and <strong>${BV.esc(p2.name)}</strong> tied at ${r1.score.toFixed(1)}/10 (${p1Wins}–${p2Wins} across categories).`
+            : `<strong>VERDICT:</strong> <strong>${BV.esc(winner.p.name)}</strong> wins this 1v1${
+                winner.margin >= 1.5
+                  ? ` convincingly (+${winner.margin} rating pts ahead) — not even close.`
+                  : winner.margin >= 0.4
+                    ? ` by +${winner.margin} rating pts (${p1Wins}–${p2Wins} across categories).`
+                    : ` in a razor-close matchup (${p1Wins}–${p2Wins} across categories).`
+              }`
         }
       </div>
 
       <div class="cmp-table">
         ${rows
           .map((row) => {
-            const w1 = row.v1 > row.v2 ? "cmp-cell-win" : "";
-            const w2 = row.v2 > row.v1 ? "cmp-cell-win" : "";
+            const comparable = row.v1 != null && row.v2 != null;
+            const w1 = comparable && row.v1 > row.v2 ? "cmp-cell-win" : "";
+            const w2 = comparable && row.v2 > row.v1 ? "cmp-cell-win" : "";
             return `
               <div class="cmp-row">
                 <div class="cmp-val cmp-left ${w1}">${BV.esc(row.fmt(row.v1))}</div>
@@ -1938,10 +1974,13 @@ function renderCompareResult(p1, p2) {
   `;
 
   document.getElementById("copy-compare-link").addEventListener("click", async (e) => {
+    const btn = e.currentTarget;
     try {
       await navigator.clipboard.writeText(shareUrl);
-      e.currentTarget.textContent = "✓ Link Copied!";
-      setTimeout(() => { e.currentTarget.textContent = "🔗 Copy 1v1 Link"; }, 2200);
+      if (btn) {
+        btn.textContent = "✓ Link Copied!";
+        setTimeout(() => { btn.textContent = "🔗 Copy 1v1 Link"; }, 2200);
+      }
     } catch {
       prompt("Copy this 1v1 share link:", shareUrl);
     }
@@ -1963,39 +2002,34 @@ function renderCompareResult(p1, p2) {
 // ============================================================================
 // Dynamic Brawler Explorer (Search, Filter, Sort & Live Inspect Drawer)
 // ============================================================================
-function renderBrawlerExplorer(p) {
+function renderBrawlerExplorerBody(p) {
   const all = p.brawlers || [];
   const q = LOOKUP_STATE.brawlerSearch.trim().toUpperCase();
 
   let list = all.filter((b) => {
-    if (q && !b.name.toUpperCase().includes(q)) return false;
-    if (LOOKUP_STATE.brawlerFilter === "lv11" && b.power < 11) return false;
-    if (LOOKUP_STATE.brawlerFilter === "1k" && b.trophies < 1000) return false;
-    if (LOOKUP_STATE.brawlerFilter === "near1k" && !(b.trophies >= 750 && b.trophies < 1000)) return false;
+    if (q && !(b.name || "").toUpperCase().includes(q)) return false;
+    if (LOOKUP_STATE.brawlerFilter === "lv11" && (b.power || 0) < 11) return false;
+    if (LOOKUP_STATE.brawlerFilter === "1k" && (b.trophies || 0) < 1000) return false;
+    if (LOOKUP_STATE.brawlerFilter === "near1k" && !((b.trophies || 0) >= 750 && (b.trophies || 0) < 1000)) return false;
     if (LOOKUP_STATE.brawlerFilter === "upgrade" && !(b.power === 9 || b.power === 10)) return false;
     return true;
   });
 
   if (LOOKUP_STATE.brawlerSort === "power") {
-    list = [...list].sort((a, b) => b.power - a.power || b.trophies - a.trophies);
+    list = [...list].sort((a, b) => (b.power || 0) - (a.power || 0) || (b.trophies || 0) - (a.trophies || 0));
   } else if (LOOKUP_STATE.brawlerSort === "highest") {
-    list = [...list].sort((a, b) => b.highest_trophies - a.highest_trophies);
+    list = [...list].sort((a, b) => (b.highest_trophies || 0) - (a.highest_trophies || 0));
   } else if (LOOKUP_STATE.brawlerSort === "name") {
-    list = [...list].sort((a, b) => a.name.localeCompare(b.name));
+    list = [...list].sort((a, b) => (a.name || "").localeCompare(b.name || ""));
   } else {
-    list = [...list].sort((a, b) => b.trophies - a.trophies || b.power - a.power);
+    list = [...list].sort((a, b) => (b.trophies || 0) - (a.trophies || 0) || (b.power || 0) - (a.power || 0));
   }
-
-  const lv11Cnt = all.filter((b) => b.power >= 11).length;
-  const k1Cnt = all.filter((b) => b.trophies >= 1000).length;
-  const near1kCnt = all.filter((b) => b.trophies >= 750 && b.trophies < 1000).length;
-  const upgCnt = all.filter((b) => b.power === 9 || b.power === 10).length;
 
   let drawerHtml = "";
   if (LOOKUP_STATE.selectedBrawler) {
     const sb = all.find((x) => x.name === LOOKUP_STATE.selectedBrawler);
     if (sb) {
-      const cost = sb.power < 11 ? calcCostTo11(sb.power) : { coins: 0, pp: 0 };
+      const cost = (sb.power || 1) < 11 ? calcCostTo11(sb.power || 1) : { coins: 0, pp: 0 };
       const spTxt = (sb.star_powers || []).join(", ") || "None owned";
       const gdTxt = (sb.gadgets || []).join(", ") || "None owned";
       const grTxt = (sb.gears || []).join(", ") || "None owned";
@@ -2003,10 +2037,10 @@ function renderBrawlerExplorer(p) {
         <div class="brawler-inspect-drawer dyn-fade">
           <div class="bid-head">
             <div class="bid-ident">
-              <img src="${BV.resolvePortraitUrl(sb.portrait, sb.id)}" alt="${BV.esc(sb.name)}" onerror="this.src='https://cdn.brawlify.com/brawlers/borderless/${sb.id}.png'" />
+              <img src="${BV.resolvePortraitUrl(sb.portrait, sb.id)}" alt="${BV.esc(sb.name)}" onerror="this.onerror=null;this.src='https://cdn.brawlify.com/brawlers/borderless/${sb.id}.png'" />
               <div>
                 <h4 class="brawl-title" style="font-size:18px;">${BV.esc(sb.name)}</h4>
-                <span class="muted-tag">Level ${sb.power} • 🏆 ${sb.trophies.toLocaleString()} (Peak ${sb.highest_trophies.toLocaleString()})</span>
+                <span class="muted-tag">Level ${sb.power || 1} • 🏆 ${(sb.trophies || 0).toLocaleString()} (Peak ${(sb.highest_trophies || 0).toLocaleString()})</span>
               </div>
             </div>
             <div style="display:flex;gap:6px;align-items:center;">
@@ -2018,12 +2052,42 @@ function renderBrawlerExplorer(p) {
             <div class="ma-box"><span>Star Powers</span><strong>${BV.esc(spTxt)}</strong></div>
             <div class="ma-box"><span>Gadgets</span><strong>${BV.esc(gdTxt)}</strong></div>
             <div class="ma-box"><span>Gears</span><strong>${BV.esc(grTxt)}</strong></div>
-            <div class="ma-box"><span>To Level 11</span><strong>${sb.power >= 11 ? "✓ Maxed" : `🪙 ${cost.coins.toLocaleString()} / ${cost.pp.toLocaleString()} PP`}</strong></div>
+            <div class="ma-box"><span>To Level 11</span><strong>${(sb.power || 1) >= 11 ? "✓ Maxed" : `🪙 ${cost.coins.toLocaleString()} / ${cost.pp.toLocaleString()} PP`}</strong></div>
           </div>
         </div>
       `;
     }
   }
+
+  return `
+    ${drawerHtml}
+    <div class="player-brawler-grid">
+      ${
+        list.length
+          ? list
+              .map(
+                (b) => `
+                  <button type="button" class="pb-card ${(b.power || 0) >= 11 ? "tile-lv11" : ""} ${LOOKUP_STATE.selectedBrawler === b.name ? "cp-tile-active" : ""}" data-inspect-b="${BV.esc(b.name)}">
+                    <span class="pb-power ${(b.power || 0) >= 11 ? "lv11" : ""}">LV ${b.power || 1}</span>
+                    <img src="${BV.resolvePortraitUrl(b.portrait, b.id)}" alt="${BV.esc(b.name)}" loading="lazy" onerror="this.onerror=null;this.src='https://cdn.brawlify.com/brawlers/borderless/${b.id}.png'" />
+                    <div class="pb-name">${BV.esc(b.name)}</div>
+                    <div class="pb-trophies">🏆 ${(b.trophies || 0).toLocaleString()}</div>
+                  </button>
+                `
+              )
+              .join("")
+          : `<div class="empty-card">No brawlers match this filter.</div>`
+      }
+    </div>
+  `;
+}
+
+function renderBrawlerExplorer(p) {
+  const all = p.brawlers || [];
+  const lv11Cnt = all.filter((b) => (b.power || 0) >= 11).length;
+  const k1Cnt = all.filter((b) => (b.trophies || 0) >= 1000).length;
+  const near1kCnt = all.filter((b) => (b.trophies || 0) >= 750 && (b.trophies || 0) < 1000).length;
+  const upgCnt = all.filter((b) => b.power === 9 || b.power === 10).length;
 
   return `
     <div class="dyn-fade">
@@ -2045,25 +2109,7 @@ function renderBrawlerExplorer(p) {
           </select>
         </div>
       </div>
-      ${drawerHtml}
-      <div class="player-brawler-grid">
-        ${
-          list.length
-            ? list
-                .map(
-                  (b) => `
-                    <button type="button" class="pb-card ${b.power >= 11 ? "tile-lv11" : ""} ${LOOKUP_STATE.selectedBrawler === b.name ? "cp-tile-active" : ""}" data-inspect-b="${BV.esc(b.name)}">
-                      <span class="pb-power ${b.power >= 11 ? "lv11" : ""}">LV ${b.power}</span>
-                      <img src="${BV.resolvePortraitUrl(b.portrait, b.id)}" alt="${BV.esc(b.name)}" loading="lazy" onerror="this.src='https://cdn.brawlify.com/brawlers/borderless/${b.id}.png'" />
-                      <div class="pb-name">${BV.esc(b.name)}</div>
-                      <div class="pb-trophies">🏆 ${b.trophies.toLocaleString()}</div>
-                    </button>
-                  `
-                )
-                .join("")
-            : `<div class="empty-card">No brawlers match this filter.</div>`
-        }
-      </div>
+      <div id="brawler-exp-body">${renderBrawlerExplorerBody(p)}</div>
     </div>
   `;
 }
@@ -2235,7 +2281,7 @@ function renderDynamicPlayerWorkspace() {
   if (LOOKUP_STATE.subTab === "overview") {
     container.innerHTML = `
       <div class="overview-stack dyn-fade">
-        ${renderVerdictCard("BRAWLVAULT JUDGE • 50,000 🏆 AVERAGE BENCHMARK", verdict)}
+        ${renderVerdictCard("BRAWLVAULT JUDGE • LIVE COMMUNITY BENCHMARK", verdict)}
         <section class="panel progress-panel" id="progress-tracker-panel">
           ${renderProgressTrackerSection(LOOKUP_STATE.lastHistory, LOOKUP_STATE.historyMetric)}
         </section>
@@ -2271,7 +2317,7 @@ function renderDynamicPlayerWorkspace() {
         ${renderAiCoachPanel("player", p.tag, p.name)}
         ${renderCoachingSection(
           "DATA ACTION PLAN",
-          "Strict competitive benchmarks: 50k trophies = average (100k max), 18k 3v3 wins, 65 Lv 11s, 45 brawlers at 1k+.",
+          "Competitive benchmarks across trophies, 3v3 wins, Lv 11 roster depth, and 1k+ mastery.",
           generatePlayerCoaching(p, rating)
         )}
       </div>
@@ -2282,45 +2328,54 @@ function renderDynamicPlayerWorkspace() {
 
   if (LOOKUP_STATE.subTab === "brawlers") {
     container.innerHTML = renderBrawlerExplorer(p);
+    const bindBodyEvents = () => {
+      const bodyEl = document.getElementById("brawler-exp-body");
+      if (!bodyEl) return;
+      bodyEl.querySelectorAll("[data-inspect-b]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const nm = btn.dataset.inspectB;
+          LOOKUP_STATE.selectedBrawler = LOOKUP_STATE.selectedBrawler === nm ? null : nm;
+          bodyEl.innerHTML = renderBrawlerExplorerBody(p);
+          bindBodyEvents();
+        });
+      });
+      const closeDr = document.getElementById("close-brawler-drawer");
+      if (closeDr) {
+        closeDr.addEventListener("click", () => {
+          LOOKUP_STATE.selectedBrawler = null;
+          bodyEl.innerHTML = renderBrawlerExplorerBody(p);
+          bindBodyEvents();
+        });
+      }
+    };
+    const refreshBody = () => {
+      const bodyEl = document.getElementById("brawler-exp-body");
+      if (!bodyEl) return;
+      bodyEl.innerHTML = renderBrawlerExplorerBody(p);
+      bindBodyEvents();
+    };
     container.querySelectorAll("[data-bfilter]").forEach((btn) => {
       btn.addEventListener("click", () => {
         LOOKUP_STATE.brawlerFilter = btn.dataset.bfilter;
-        renderDynamicPlayerWorkspace();
+        container.querySelectorAll("[data-bfilter]").forEach((b) => b.classList.toggle("active", b === btn));
+        refreshBody();
       });
     });
     const sInput = document.getElementById("brawler-exp-search");
     if (sInput) {
       sInput.addEventListener("input", (e) => {
         LOOKUP_STATE.brawlerSearch = e.target.value;
-        renderDynamicPlayerWorkspace();
-        const fresh = document.getElementById("brawler-exp-search");
-        if (fresh) {
-          fresh.focus();
-          fresh.setSelectionRange(fresh.value.length, fresh.value.length);
-        }
+        refreshBody();
       });
     }
     const sortSel = document.getElementById("brawler-exp-sort");
     if (sortSel) {
       sortSel.addEventListener("change", (e) => {
         LOOKUP_STATE.brawlerSort = e.target.value;
-        renderDynamicPlayerWorkspace();
+        refreshBody();
       });
     }
-    container.querySelectorAll("[data-inspect-b]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        const nm = btn.dataset.inspectB;
-        LOOKUP_STATE.selectedBrawler = LOOKUP_STATE.selectedBrawler === nm ? null : nm;
-        renderDynamicPlayerWorkspace();
-      });
-    });
-    const closeDr = document.getElementById("close-brawler-drawer");
-    if (closeDr) {
-      closeDr.addEventListener("click", () => {
-        LOOKUP_STATE.selectedBrawler = null;
-        renderDynamicPlayerWorkspace();
-      });
-    }
+    bindBodyEvents();
     return;
   }
 
@@ -2410,14 +2465,14 @@ function renderPlayerProfile(p) {
         </div>
 
         <div class="stats-grid">
-          <div class="stat-tile"><span>Trophies</span><strong class="gold-text">🏆 ${p.trophies.toLocaleString()}</strong></div>
+          <div class="stat-tile"><span>Trophies</span><strong class="gold-text">🏆 ${(p.trophies || 0).toLocaleString()}</strong></div>
           <div class="stat-tile"><span>${BV.esc(benchLbl)}</span><strong class="${diffBench >= 0 ? "green-text" : "red-text"}">${formatSignedTrophies(diffBench)}</strong></div>
-          <div class="stat-tile"><span>Peak Trophies</span><strong>${p.highest_trophies.toLocaleString()}</strong></div>
-          <div class="stat-tile"><span>3v3 Wins (${rating.share_3v3_pct}%)</span><strong>${p.victories_3v3.toLocaleString()}</strong></div>
+          <div class="stat-tile"><span>Peak Trophies</span><strong>${(p.highest_trophies || 0).toLocaleString()}</strong></div>
+          <div class="stat-tile"><span>3v3 Wins (${rating.share_3v3_pct}%)</span><strong>${(p.victories_3v3 || 0).toLocaleString()}</strong></div>
           <div class="stat-tile"><span>Recent WR</span><strong class="${(bs.win_rate ?? 50) >= 55 ? "green-text" : "red-text"}">${bs.win_rate != null ? `${bs.win_rate}%` : "N/A"}</strong></div>
           <div class="stat-tile"><span>Star Player</span><strong class="gold-text">${bs.star_player_rate != null ? `${bs.star_player_rate}%` : "N/A"}</strong></div>
-          <div class="stat-tile"><span>Level 11s${cb?.lv11_top_pct ? ` (Top ${cb.lv11_top_pct}%)` : ""}</span><strong class="green-text">${p.power11_count} / ${p.brawlers_owned}</strong></div>
-          <div class="stat-tile"><span>1,000+ Brawlers</span><strong>${p.max_tier_brawlers}</strong></div>
+          <div class="stat-tile"><span>Level 11s${cb?.is_live && cb?.lv11_top_pct ? ` (Top ${cb.lv11_top_pct}%)` : ""}</span><strong class="green-text">${p.power11_count || 0} / ${p.brawlers_owned || 0}</strong></div>
+          <div class="stat-tile"><span>1,000+ Brawlers</span><strong>${p.max_tier_brawlers || 0}</strong></div>
         </div>
       </div>
 
@@ -2480,6 +2535,55 @@ function renderPlayerProfile(p) {
   renderDynamicPlayerWorkspace();
 }
 
+function renderClubMembersListHtml(c) {
+  const all = c.members || [];
+  const q = LOOKUP_STATE.clubSearch.trim().toLowerCase();
+  let list = all.filter((m) => {
+    if (q && !(m.name || "").toLowerCase().includes(q) && !(m.tag || "").toLowerCase().includes(q)) return false;
+    if (LOOKUP_STATE.clubFilter === "80k" && (m.trophies || 0) < 80000) return false;
+    if (LOOKUP_STATE.clubFilter === "50k" && (m.trophies || 0) < 50000) return false;
+    if (LOOKUP_STATE.clubFilter === "under50" && (m.trophies || 0) >= 50000) return false;
+    if (LOOKUP_STATE.clubFilter === "under30" && (m.trophies || 0) >= 30000) return false;
+    if (LOOKUP_STATE.clubFilter === "leaders" && !["president", "vicePresident", "senior"].includes(m.role)) return false;
+    return true;
+  });
+
+  if (LOOKUP_STATE.clubSort === "trophies_asc") {
+    list = [...list].sort((a, b) => (a.trophies || 0) - (b.trophies || 0));
+  } else if (LOOKUP_STATE.clubSort === "role") {
+    const order = { president: 0, vicePresident: 1, senior: 2, member: 3 };
+    list = [...list].sort((a, b) => (order[a.role] ?? 9) - (order[b.role] ?? 9) || (b.trophies || 0) - (a.trophies || 0));
+  } else {
+    list = [...list].sort((a, b) => (b.trophies || 0) - (a.trophies || 0));
+  }
+
+  return list.length
+    ? list
+        .map((m, idx) => {
+          const tr = m.trophies || 0;
+          let mTag = `<span class="mj-pill mj-avg">50K TIER</span>`;
+          if (tr >= 80000) mTag = `<span class="mj-pill mj-elite">ACE 80K+</span>`;
+          else if (tr >= 60000) mTag = `<span class="mj-pill mj-good">ABOVE 50K</span>`;
+          else if (tr < 30000) mTag = `<span class="mj-pill mj-low">UNDER 30K</span>`;
+          else if (tr < 50000) mTag = `<span class="mj-pill mj-warn">BELOW 50K</span>`;
+          return `
+            <button type="button" class="club-member-row" data-tag="${BV.esc(m.tag || "")}">
+              <span class="member-rank">#${idx + 1}</span>
+              <div class="member-info">
+                <div class="member-name-row">
+                  <strong>${BV.esc(m.name || "Member")}</strong>
+                  ${mTag}
+                </div>
+                <span class="member-meta">${BV.esc(m.tag || "")} • ${BV.esc(m.role || "member")}</span>
+              </div>
+              <span class="member-trophies">🏆 ${tr.toLocaleString()}</span>
+            </button>
+          `;
+        })
+        .join("")
+    : `<div class="empty-card">No clan members match this filter.</div>`;
+}
+
 function renderDynamicClubWorkspace() {
   const container = document.getElementById("club-sub-content");
   const c = LOOKUP_STATE.lastClub;
@@ -2510,7 +2614,7 @@ function renderDynamicClubWorkspace() {
     `;
     container.innerHTML = `
       <div class="overview-stack dyn-fade">
-        ${renderVerdictCard("CLAN JUDGE • 50,000 🏆 AVERAGE BENCHMARK", verdict, tierBarHtml)}
+        ${renderVerdictCard("CLAN JUDGE • LIVE COMMUNITY BENCHMARK", verdict, tierBarHtml)}
       </div>
     `;
     return;
@@ -2522,7 +2626,7 @@ function renderDynamicClubWorkspace() {
         ${renderAiCoachPanel("club", c.tag, c.name)}
         ${renderCoachingSection(
           "CLAN DATA ACTION PLAN",
-          "Strict recruiting, median vs average health, and trophy spread targets anchored to the 50k benchmark.",
+          "Recruiting, median vs average health, and trophy spread targets anchored to live community benchmarks.",
           generateClubCoaching(c, rating)
         )}
       </div>
@@ -2531,53 +2635,7 @@ function renderDynamicClubWorkspace() {
     return;
   }
 
-  // Dynamic Members Explorer
   const all = c.members || [];
-  const q = LOOKUP_STATE.clubSearch.trim().toLowerCase();
-  let list = all.filter((m) => {
-    if (q && !m.name.toLowerCase().includes(q) && !m.tag.toLowerCase().includes(q)) return false;
-    if (LOOKUP_STATE.clubFilter === "80k" && m.trophies < 80000) return false;
-    if (LOOKUP_STATE.clubFilter === "50k" && m.trophies < 50000) return false;
-    if (LOOKUP_STATE.clubFilter === "under50" && m.trophies >= 50000) return false;
-    if (LOOKUP_STATE.clubFilter === "under30" && m.trophies >= 30000) return false;
-    if (LOOKUP_STATE.clubFilter === "leaders" && !["president", "vicePresident", "senior"].includes(m.role)) return false;
-    return true;
-  });
-
-  if (LOOKUP_STATE.clubSort === "trophies_asc") {
-    list = [...list].sort((a, b) => a.trophies - b.trophies);
-  } else if (LOOKUP_STATE.clubSort === "role") {
-    const order = { president: 0, vicePresident: 1, senior: 2, member: 3 };
-    list = [...list].sort((a, b) => (order[a.role] ?? 9) - (order[b.role] ?? 9) || b.trophies - a.trophies);
-  } else {
-    list = [...list].sort((a, b) => b.trophies - a.trophies);
-  }
-
-  const membersHtml = list.length
-    ? list
-        .map((m, idx) => {
-          let mTag = `<span class="mj-pill mj-avg">50K TIER</span>`;
-          if (m.trophies >= 80000) mTag = `<span class="mj-pill mj-elite">ACE 80K+</span>`;
-          else if (m.trophies >= 60000) mTag = `<span class="mj-pill mj-good">ABOVE 50K</span>`;
-          else if (m.trophies < 30000) mTag = `<span class="mj-pill mj-low">UNDER 30K</span>`;
-          else if (m.trophies < 50000) mTag = `<span class="mj-pill mj-warn">BELOW 50K</span>`;
-          return `
-            <button type="button" class="club-member-row" data-tag="${BV.esc(m.tag)}">
-              <span class="member-rank">#${idx + 1}</span>
-              <div class="member-info">
-                <div class="member-name-row">
-                  <strong>${BV.esc(m.name)}</strong>
-                  ${mTag}
-                </div>
-                <span class="member-meta">${BV.esc(m.tag)} • ${BV.esc(m.role)}</span>
-              </div>
-              <span class="member-trophies">🏆 ${m.trophies.toLocaleString()}</span>
-            </button>
-          `;
-        })
-        .join("")
-    : `<div class="empty-card">No clan members match this filter.</div>`;
-
   container.innerHTML = `
     <div class="dyn-fade">
       <div class="explorer-toolbar">
@@ -2598,44 +2656,53 @@ function renderDynamicClubWorkspace() {
           </select>
         </div>
       </div>
-      <div class="club-member-list">${membersHtml}</div>
+      <div class="club-member-list" id="club-exp-list">${renderClubMembersListHtml(c)}</div>
     </div>
   `;
+
+  const bindMemberRows = () => {
+    const listEl = document.getElementById("club-exp-list");
+    if (!listEl) return;
+    listEl.querySelectorAll(".club-member-row").forEach((row) => {
+      row.addEventListener("click", () => {
+        const mTag = row.dataset.tag;
+        if (!mTag) return;
+        setLookupType("player");
+        document.getElementById("lookup-tag-input").value = mTag;
+        runLookup("player", mTag);
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      });
+    });
+  };
+  const refreshMembers = () => {
+    const listEl = document.getElementById("club-exp-list");
+    if (!listEl) return;
+    listEl.innerHTML = renderClubMembersListHtml(c);
+    bindMemberRows();
+  };
 
   container.querySelectorAll("[data-cfilter]").forEach((btn) => {
     btn.addEventListener("click", () => {
       LOOKUP_STATE.clubFilter = btn.dataset.cfilter;
-      renderDynamicClubWorkspace();
+      container.querySelectorAll("[data-cfilter]").forEach((b) => b.classList.toggle("active", b === btn));
+      refreshMembers();
     });
   });
   const sEl = document.getElementById("club-exp-search");
   if (sEl) {
     sEl.addEventListener("input", (e) => {
       LOOKUP_STATE.clubSearch = e.target.value;
-      renderDynamicClubWorkspace();
-      const fresh = document.getElementById("club-exp-search");
-      if (fresh) {
-        fresh.focus();
-        fresh.setSelectionRange(fresh.value.length, fresh.value.length);
-      }
+      refreshMembers();
     });
   }
   const sortEl = document.getElementById("club-exp-sort");
   if (sortEl) {
     sortEl.addEventListener("change", (e) => {
       LOOKUP_STATE.clubSort = e.target.value;
-      renderDynamicClubWorkspace();
+      refreshMembers();
     });
   }
-  container.querySelectorAll(".club-member-row").forEach((row) => {
-    row.addEventListener("click", () => {
-      const mTag = row.dataset.tag;
-      setLookupType("player");
-      document.getElementById("lookup-tag-input").value = mTag;
-      runLookup("player", mTag);
-      window.scrollTo({ top: 0, behavior: "smooth" });
-    });
-  });
+  bindMemberRows();
 }
 
 function renderClubProfile(c) {
@@ -2667,6 +2734,11 @@ function renderClubProfile(c) {
     })
     .join("");
 
+  const cb = c.community_benchmark;
+  const benchTrophies = cb?.median_trophies || DEFAULT_BENCHMARK_TROPHIES;
+  const benchLbl = cb?.is_live ? `vs Community (${benchTrophies.toLocaleString()})` : "vs Community Avg";
+  const memberCount = c.member_count || (c.members || []).length || 0;
+
   const resultEl = document.getElementById("lookup-result");
   resultEl.innerHTML = `
     <div class="profile-hero dyn-fade">
@@ -2676,26 +2748,26 @@ function renderClubProfile(c) {
             <h2 class="brawl-title profile-name">🛡 ${BV.esc(c.name)}</h2>
             <div class="profile-tag-row">
               <span class="profile-tag">${BV.esc(c.tag)}</span>
-              <span class="stat-chip">${BV.esc(c.type.toUpperCase())}</span>
+              <span class="stat-chip">${BV.esc(String(c.type || "open").toUpperCase())}</span>
             </div>
           </div>
           <div class="profile-actions">
-            <a href="/coach/?club=${encodeURIComponent(c.tag)}" class="btn btn-gold btn-sm" style="text-decoration:none;">✦ Clan AI Coach →</a>
+            <a href="/training/?club=${encodeURIComponent(c.tag)}" class="btn btn-gold btn-sm" style="text-decoration:none;">✦ Clan AI Coach →</a>
           </div>
         </div>
         ${c.description ? `<p class="club-desc">${BV.esc(c.description)}</p>` : ""}
         <div class="stats-grid">
-          <div class="stat-tile"><span>Total Trophies</span><strong class="gold-text">🏆 ${c.trophies.toLocaleString()}</strong></div>
-          <div class="stat-tile"><span>Avg Member 🏆</span><strong>${c.avg_trophies.toLocaleString()}</strong></div>
-          <div class="stat-tile"><span>vs 50k Avg</span><strong class="${verdict.diff50k >= 0 ? "green-text" : "red-text"}">${formatSignedTrophies(verdict.diff50k)}</strong></div>
-          <div class="stat-tile"><span>Median 🏆</span><strong>${verdict.median.toLocaleString()}</strong></div>
-          <div class="stat-tile"><span>Members</span><strong class="green-text">${c.member_count} / 30</strong></div>
-          <div class="stat-tile"><span>Mega Pig Cap</span><strong>${c.member_count * 15} / 450</strong></div>
+          <div class="stat-tile"><span>Total Trophies</span><strong class="gold-text">🏆 ${(c.trophies || 0).toLocaleString()}</strong></div>
+          <div class="stat-tile"><span>Avg Member 🏆</span><strong>${(c.avg_trophies || 0).toLocaleString()}</strong></div>
+          <div class="stat-tile"><span>${BV.esc(benchLbl)}</span><strong class="${verdict.diff50k >= 0 ? "green-text" : "red-text"}">${formatSignedTrophies(verdict.diff50k)}</strong></div>
+          <div class="stat-tile"><span>Median 🏆</span><strong>${(verdict.median || 0).toLocaleString()}</strong></div>
+          <div class="stat-tile"><span>Members</span><strong class="green-text">${memberCount} / 30</strong></div>
+          <div class="stat-tile"><span>Mega Pig Cap</span><strong>${memberCount * 15} / 450</strong></div>
         </div>
       </div>
 
       <div class="rating-card ${scoreColorClass(rating.score)}">
-        <div class="rating-label">STRICT CLAN RATING (50K AVG)</div>
+        <div class="rating-label">COMPETITIVE CLAN RATING</div>
         ${renderRatingRing(rating.score, rating.grade)}
         <div class="rating-breakdown">${breakdownHtml}</div>
       </div>
@@ -2703,7 +2775,7 @@ function renderClubProfile(c) {
 
     <nav class="lookup-dyn-tabs" aria-label="Clan sections">
       <button type="button" class="lookup-dyn-tab active" data-ctab="overview">Overview</button>
-      <button type="button" class="lookup-dyn-tab" data-ctab="members">Members <span class="lookup-dyn-count">${c.member_count} / 30</span></button>
+      <button type="button" class="lookup-dyn-tab" data-ctab="members">Members <span class="lookup-dyn-count">${memberCount} / 30</span></button>
     </nav>
 
     <div id="club-sub-content"></div>
@@ -2720,6 +2792,8 @@ function renderClubProfile(c) {
   renderDynamicClubWorkspace();
 }
 
+let lookupReqId = 0;
+
 async function runLookup(type, rawTag) {
   const norm = BV.normalizeTag(rawTag);
   const input = document.getElementById("lookup-tag-input");
@@ -2731,6 +2805,7 @@ async function runLookup(type, rawTag) {
     return;
   }
 
+  const reqId = ++lookupReqId;
   input.value = norm;
   btn.disabled = true;
   btn.textContent = "Searching...";
@@ -2739,16 +2814,21 @@ async function runLookup(type, rawTag) {
   try {
     if (type === "club") {
       const data = await BV.apiFetch(`/api/v1/club/${encodeURIComponent(BV.tagForUrl(norm))}`);
+      if (reqId !== lookupReqId) return;
       renderClubProfile(data);
     } else {
       const data = await BV.fetchPlayer(norm, true);
+      if (reqId !== lookupReqId) return;
       renderPlayerProfile(data);
     }
   } catch (err) {
+    if (reqId !== lookupReqId) return;
     resultEl.innerHTML = `<div class="empty-card error-card">${BV.esc(err.message || "Lookup failed.")}</div>`;
   } finally {
-    btn.disabled = false;
-    btn.textContent = "Search";
+    if (reqId === lookupReqId) {
+      btn.disabled = false;
+      btn.textContent = LOOKUP_STATE.type === "compare" ? "Battle" : "Search";
+    }
   }
 }
 
@@ -2765,6 +2845,7 @@ async function runCompare(rawTag1, rawTag2) {
     return;
   }
 
+  const reqId = ++lookupReqId;
   input1.value = t1;
   input2.value = t2;
   btn.disabled = true;
@@ -2773,12 +2854,16 @@ async function runCompare(rawTag1, rawTag2) {
 
   try {
     const [p1, p2] = await Promise.all([BV.fetchPlayer(t1, true), BV.fetchPlayer(t2, true)]);
+    if (reqId !== lookupReqId) return;
     renderCompareResult(p1, p2);
   } catch (err) {
+    if (reqId !== lookupReqId) return;
     resultEl.innerHTML = `<div class="empty-card error-card">${BV.esc(err.message || "Could not compare those two player tags.")}</div>`;
   } finally {
-    btn.disabled = false;
-    btn.textContent = "Battle";
+    if (reqId === lookupReqId) {
+      btn.disabled = false;
+      btn.textContent = LOOKUP_STATE.type === "compare" ? "Battle" : "Search";
+    }
   }
 }
 
@@ -2840,14 +2925,16 @@ document.addEventListener("DOMContentLoaded", () => {
       document.getElementById("lookup-tag-input").value = saved;
       runLookup("player", saved);
     }
-    BV.authReady.then(() => {
+    const maybeLoadSyncedTag = () => {
       const synced = BV.getSavedTag();
       const inp = document.getElementById("lookup-tag-input");
       if (synced && inp && !inp.value && LOOKUP_STATE.type === "player" && !LOOKUP_STATE.lastPlayer) {
         inp.value = synced;
         runLookup("player", synced);
       }
-    });
+    };
+    BV.authReady.then(maybeLoadSyncedTag);
+    BV.onAuthChange(maybeLoadSyncedTag);
   }
 });
 
@@ -2902,15 +2989,15 @@ function downloadPlayerCardPng(p, rating, verdict) {
   ctx.fillText("brawlvault.online", W - 54, 68);
   ctx.textAlign = "left";
 
-  // Player Name + Tag + Club
+  // Player Name + Tag + Club (clamped with maxWidth so it never collides with Rating Ring)
   ctx.fillStyle = "#f8fafc";
   ctx.font = "800 46px 'Plus Jakarta Sans', system-ui, sans-serif";
-  ctx.fillText(String(p.name || "Player").slice(0, 20), 54, 134);
+  ctx.fillText(String(p.name || "Player").slice(0, 24), 54, 134, 720);
 
   const clubText = p.club?.name ? `  •  🛡 ${p.club.name}` : "";
   ctx.fillStyle = "#94a3b8";
   ctx.font = "700 20px 'Plus Jakarta Sans', system-ui, sans-serif";
-  ctx.fillText(`${p.tag || ""}${clubText}`, 54, 168);
+  ctx.fillText(`${p.tag || ""}${clubText}`, 54, 168, 720);
 
   // Strict Rating Ring on the right
   const cx = W - 180;
@@ -2942,15 +3029,18 @@ function downloadPlayerCardPng(p, rating, verdict) {
   ctx.fillText("OUT OF 10", cx, cy + 34);
   ctx.fillStyle = ringColor;
   ctx.font = "800 15px 'Plus Jakarta Sans', system-ui, sans-serif";
-  ctx.fillText(String(rating?.grade || "").slice(0, 22), cx, cy + 114);
+  ctx.fillText(String(rating?.grade || "").slice(0, 22), cx, cy + 114, 240);
   ctx.textAlign = "left";
 
   // 6 KPI tiles
   const bs = p.battle_stats || {};
-  const diff50k = verdict?.diff50k ?? ((p.trophies || 0) - 50000);
+  const cb = p.community_benchmark;
+  const benchTrophies = cb?.median_trophies || DEFAULT_BENCHMARK_TROPHIES;
+  const benchK = Math.round(benchTrophies / 1000);
+  const diffBench = (p.trophies || 0) - benchTrophies;
   const tiles = [
     { lbl: "TROPHIES", val: `🏆 ${(p.trophies || 0).toLocaleString()}`, col: "#ffc928" },
-    { lbl: "VS 50K AVG", val: `${diff50k >= 0 ? "+" : "-"}${Math.abs(diff50k).toLocaleString()}`, col: diff50k >= 0 ? "#2ee59d" : "#ff4d6d" },
+    { lbl: cb?.is_live ? `VS ${benchK}K COMM AVG` : `VS ${benchK}K AVG`, val: `${diffBench >= 0 ? "+" : "-"}${Math.abs(diffBench).toLocaleString()}`, col: diffBench >= 0 ? "#2ee59d" : "#ff4d6d" },
     { lbl: "3V3 WINS", val: `${(p.victories_3v3 || 0).toLocaleString()} (${rating?.share_3v3_pct ?? 0}%)`, col: "#f8fafc" },
     { lbl: "LEVEL 11s", val: `${p.power11_count || 0} / ${p.brawlers_owned || 0}`, col: "#2ee59d" },
     { lbl: "RECENT WR", val: bs.win_rate != null ? `${bs.win_rate}%` : "N/A", col: (bs.win_rate ?? 50) >= 55 ? "#2ee59d" : "#ff4d6d" },
@@ -2974,15 +3064,15 @@ function downloadPlayerCardPng(p, rating, verdict) {
 
     ctx.fillStyle = "#8a94ad";
     ctx.font = "700 12px 'Plus Jakarta Sans', system-ui, sans-serif";
-    ctx.fillText(t.lbl, x + 16, y + 28);
+    ctx.fillText(t.lbl, x + 16, y + 28, tileW - 32);
 
     ctx.fillStyle = t.col;
     ctx.font = "800 24px 'Plus Jakarta Sans', system-ui, sans-serif";
-    ctx.fillText(t.val, x + 16, y + 64);
+    ctx.fillText(t.val, x + 16, y + 64, tileW - 32);
   });
 
   // Top 3 Mains footer strip
-  const top3 = [...(p.brawlers || [])].sort((a, b) => b.trophies - a.trophies).slice(0, 3);
+  const top3 = [...(p.brawlers || [])].sort((a, b) => (b.trophies || 0) - (a.trophies || 0)).slice(0, 3);
   roundRect(54, 424, W - 108, 82, 14);
   ctx.fillStyle = "rgba(255,255,255,0.03)";
   ctx.fill();
@@ -2994,11 +3084,11 @@ function downloadPlayerCardPng(p, rating, verdict) {
   ctx.fillText("TOP 3 BRAWLERS", 74, 452);
 
   const mainsLine = top3.length
-    ? top3.map((b, i) => `#${i + 1} ${b.name} (${b.trophies.toLocaleString()} 🏆 • Lv${b.power})`).join("    •    ")
+    ? top3.map((b, i) => `#${i + 1} ${b.name || "Brawler"} (${(b.trophies || 0).toLocaleString()} 🏆 • Lv${b.power || 1})`).join("    •    ")
     : "No brawlers found";
   ctx.fillStyle = "#f8fafc";
   ctx.font = "700 19px 'Plus Jakarta Sans', system-ui, sans-serif";
-  ctx.fillText(mainsLine, 74, 486);
+  ctx.fillText(mainsLine, 74, 486, W - 148);
 
   const link = document.createElement("a");
   const safeName = String(p.name || "player").replace(/[^a-zA-Z0-9_-]/g, "_");
