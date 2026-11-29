@@ -1010,51 +1010,127 @@ window.BV = (() => {
     centerActiveNavLinkOnMobile();
   }
 
+  const apiMemCache = new Map();
+  const inflightGets = new Map();
+  const AUTH_ENDPOINT_PREFIXES = [
+    "/api/v1/coach",
+    "/api/v1/draft/review",
+    "/api/v1/training",
+    "/api/v1/friends",
+    "/api/v1/verify-tag",
+    "/api/v1/admin",
+    "/api/v1/ai/",
+    "/api/v1/user/",
+  ];
+
+  function needsAuthHydration(endpointPath) {
+    return AUTH_ENDPOINT_PREFIXES.some((p) => endpointPath.startsWith(p));
+  }
+
+  function getReadCacheTtlMs(endpointPath) {
+    if (endpointPath === "/api/v1/metadata") return 5 * 60 * 1000;
+    if (endpointPath === "/api/v1/rotation") return 3 * 60 * 1000;
+    if (endpointPath.startsWith("/api/v1/tierlist")) return 3 * 60 * 1000;
+    if (endpointPath.startsWith("/api/v1/counters/")) return 5 * 60 * 1000;
+    return 0;
+  }
+
+  function readCachedApi(endpointPath, ttlMs) {
+    const now = Date.now();
+    const mem = apiMemCache.get(endpointPath);
+    if (mem && now - mem.ts < ttlMs) return mem.data;
+    try {
+      const raw = sessionStorage.getItem(`bv_api_c1_${endpointPath}`);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      if (parsed && parsed.ts && now - parsed.ts < ttlMs) {
+        apiMemCache.set(endpointPath, parsed);
+        return parsed.data;
+      }
+    } catch {
+      // ignore storage errors
+    }
+    return null;
+  }
+
+  function writeCachedApi(endpointPath, data) {
+    const entry = { ts: Date.now(), data };
+    apiMemCache.set(endpointPath, entry);
+    try {
+      sessionStorage.setItem(`bv_api_c1_${endpointPath}`, JSON.stringify(entry));
+    } catch {
+      // ignore quota errors
+    }
+  }
+
   async function apiFetch(endpointPath, options = {}) {
-    // Ensure cached currentUser has a hydrated Supabase JWT before calling authenticated endpoints
-    if (sb && currentUser && !currentAccessToken) {
+    const method = (options.method || "GET").toUpperCase();
+    const ttlMs = method === "GET" && !options.noCache ? getReadCacheTtlMs(endpointPath) : 0;
+
+    if (ttlMs > 0) {
+      const hit = readCachedApi(endpointPath, ttlMs);
+      if (hit !== null) return hit;
+      if (inflightGets.has(endpointPath)) return inflightGets.get(endpointPath);
+    }
+
+    // Only block on Supabase auth hydration for authenticated endpoints (never slow down public metadata/tierlist/player loads)
+    if (sb && currentUser && !currentAccessToken && needsAuthHydration(endpointPath)) {
       await authReady;
     }
-    const fullUrl = `${CLEAN_BASE_URL}${endpointPath}`;
-    const baseHeaders = {
-      "Content-Type": "application/json",
-      "X-API-Key": API_KEY,
-    };
-    if (currentUser && currentUser.id) {
-      baseHeaders["X-User-Id"] = currentUser.id;
-    }
-    if (currentAccessToken) {
-      baseHeaders["X-Supabase-Token"] = currentAccessToken;
-    }
-    const headers = Object.assign(baseHeaders, options.headers || {});
 
-    const resp = await fetch(fullUrl, {
-      ...options,
-      headers,
-      mode: "cors",
-    });
-
-    if (!resp.ok) {
-      let msg = `HTTP ${resp.status}`;
-      try {
-        const errJson = await resp.json();
-        if (Array.isArray(errJson.detail)) {
-          msg = errJson.detail.map((d) => d?.msg || JSON.stringify(d)).join("; ");
-        } else if (typeof errJson.detail === "string" && errJson.detail) {
-          msg = errJson.detail;
-        } else if (errJson.error) {
-          msg = resp.status === 429
-            ? "Slow down a bit — too many requests per minute. Please wait a few seconds and try again."
-            : errJson.error;
-        }
-      } catch {
-        // keep default message
+    const doFetch = async () => {
+      const fullUrl = `${CLEAN_BASE_URL}${endpointPath}`;
+      const baseHeaders = {
+        "Content-Type": "application/json",
+        "X-API-Key": API_KEY,
+      };
+      if (currentUser && currentUser.id) {
+        baseHeaders["X-User-Id"] = currentUser.id;
       }
-      const err = new Error(msg);
-      err.status = resp.status;
-      throw err;
+      if (currentAccessToken) {
+        baseHeaders["X-Supabase-Token"] = currentAccessToken;
+      }
+      const headers = Object.assign(baseHeaders, options.headers || {});
+
+      const resp = await fetch(fullUrl, {
+        ...options,
+        headers,
+        mode: "cors",
+      });
+
+      if (!resp.ok) {
+        let msg = `HTTP ${resp.status}`;
+        try {
+          const errJson = await resp.json();
+          if (Array.isArray(errJson.detail)) {
+            msg = errJson.detail.map((d) => d?.msg || JSON.stringify(d)).join("; ");
+          } else if (typeof errJson.detail === "string" && errJson.detail) {
+            msg = errJson.detail;
+          } else if (errJson.error) {
+            msg = resp.status === 429
+              ? "Slow down a bit — too many requests per minute. Please wait a few seconds and try again."
+              : errJson.error;
+          }
+        } catch {
+          // keep default message
+        }
+        const err = new Error(msg);
+        err.status = resp.status;
+        throw err;
+      }
+      const json = await resp.json();
+      if (ttlMs > 0) {
+        writeCachedApi(endpointPath, json);
+      }
+      return json;
+    };
+
+    if (ttlMs > 0) {
+      const promise = doFetch().finally(() => inflightGets.delete(endpointPath));
+      inflightGets.set(endpointPath, promise);
+      return promise;
     }
-    return resp.json();
+    return doFetch();
   }
 
   async function fetchAiUsage() {

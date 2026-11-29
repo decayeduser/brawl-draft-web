@@ -3566,10 +3566,8 @@ body {
   background-image:
     radial-gradient(960px 520px at 12% -12%, rgba(203, 166, 247, 0.11), transparent 62%),
     radial-gradient(900px 500px at 88% -10%, rgba(137, 180, 250, 0.11), transparent 62%),
-    radial-gradient(700px 420px at 50% 108%, rgba(148, 226, 213, 0.05), transparent 65%),
-    radial-gradient(rgba(180, 190, 254, 0.055) 1px, transparent 1px);
-  background-size: auto, auto, auto, 24px 24px;
-  background-attachment: fixed;
+    radial-gradient(rgba(180, 190, 254, 0.05) 1px, transparent 1px);
+  background-size: auto, auto, 24px 24px;
   color: var(--text);
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
@@ -3596,34 +3594,35 @@ body {
   top: 10px;
   z-index: 40;
   padding: 7px 12px;
-  background: rgba(24, 24, 37, 0.82);
+  background: rgba(24, 24, 37, 0.86);
   border: 1px solid rgba(180, 190, 254, 0.14);
   border-radius: 14px;
-  backdrop-filter: blur(18px) saturate(140%);
-  -webkit-backdrop-filter: blur(18px) saturate(140%);
-  box-shadow: 0 10px 30px rgba(11, 11, 18, 0.45), inset 0 1px 0 rgba(205, 214, 244, 0.06);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  box-shadow: 0 10px 30px rgba(11, 11, 18, 0.42), inset 0 1px 0 rgba(205, 214, 244, 0.06);
 }
 
 .nav-brand {
-  gap: 9px;
+  gap: 8px;
 }
 
+/* Original BrawlVault Logo Preserved */
 .nav-star {
-  width: 26px;
-  height: 26px;
-  border-radius: 8px;
-  background: linear-gradient(135deg, var(--mauve) 0%, var(--blue) 100%);
-  color: var(--crust);
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  background: #f5b727;
+  color: #09090b;
   font-size: 13px;
   font-weight: 900;
-  box-shadow: 0 2px 10px rgba(203, 166, 247, 0.3);
+  box-shadow: none;
 }
 
 .nav-logo {
-  font-family: var(--font-display);
+  font-family: var(--font-sans);
   font-size: 15px;
-  font-weight: 700;
-  letter-spacing: 0.06em;
+  font-weight: 800;
+  letter-spacing: 0.04em;
   text-transform: uppercase;
   color: var(--text);
 }
@@ -3674,13 +3673,13 @@ body {
 .rec-bans-card,
 .player-filter-bar,
 .top-bar {
-  background: var(--surface);
+  background: var(--base);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
   box-shadow: var(--hypr-window-shadow);
-  transition: border-color 0.18s ease, box-shadow 0.18s ease, transform 0.16s ease;
+  transition: border-color 0.16s ease, box-shadow 0.16s ease, transform 0.14s ease;
 }
 
 .home-hero {
@@ -6797,12 +6796,12 @@ html, body {
   color: var(--lavender);
 }
 
-/* Drafting Arena — Catppuccin Blue vs Red Tiled Windows */
+/* Drafting Arena — Catppuccin Blue vs Red Tiled Windows (Original Gold Emblem Preserved) */
 .ranked-emblem {
-  background: linear-gradient(135deg, var(--mauve), var(--blue));
-  color: var(--crust);
-  text-shadow: none;
-  box-shadow: 0 4px 14px rgba(137, 180, 250, 0.25);
+  background: linear-gradient(135deg, #ffd43b, #ff7b00);
+  color: #fff;
+  text-shadow: 0 2px 4px rgba(0, 0, 0, 0.45);
+  box-shadow: 0 4px 14px rgba(255, 166, 0, 0.35);
 }
 
 .team-box.blue-team {
@@ -6891,9 +6890,9 @@ html, body {
 
 /* Dynamic Tabs (Lookup, Training, Coach) */
 .lookup-dyn-tabs {
-  background: rgba(24, 24, 37, 0.86);
+  background: var(--mantle);
   border: 1px solid var(--border);
-  backdrop-filter: blur(14px);
+  backdrop-filter: none;
 }
 .lookup-dyn-tab {
   color: var(--muted);
@@ -6943,9 +6942,9 @@ html, body {
 .guides-header-v3,
 .guides-brawler-hub-wrap,
 .guides-bar-v3 {
-  background: var(--surface);
+  background: var(--base);
   border: 1px solid var(--border);
-  backdrop-filter: blur(12px);
+  backdrop-filter: none;
   box-shadow: var(--hypr-window-shadow);
 }
 .guides-title-v3 {
@@ -7106,4 +7105,19 @@ html, body {
 }
 .site-footer a:hover {
   color: var(--lavender);
+}
+
+/* Performance: skip off-screen layout & paint on long lists/grids */
+.guide-row-v3,
+.match-card,
+.upgrade-card,
+.tier-row,
+.club-member-row,
+.rot-card {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 120px;
+}
+.pb-card {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 145px;
 }
