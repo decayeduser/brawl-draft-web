@@ -621,10 +621,10 @@ function buildPlayerActionPlan(p) {
   });
 
   cards.push({
-    category: "RECENT FORM & 3V3",
+    category: "TRACKED WIN RATE & 3V3",
     tag: (bs.win_rate ?? 50) < 52 ? "FIX NOW" : "COMPETITIVE",
-    title: `Recent Form: ${bs.win_rate != null ? `${bs.win_rate}% WR` : "N/A"} • ${share3v3}% 3v3 Share`,
-    summary: `${bs.wins || 0}W–${bs.losses || 0}L in last ${bs.matches_analyzed || 0} games • ${bs.star_player_rate ?? 0}% Star Player.`,
+    title: `Tracked Form: ${bs.win_rate != null ? `${bs.win_rate}% WR` : "N/A"} • ${share3v3}% 3v3 Share`,
+    summary: `${bs.wins || 0}W–${bs.losses || 0}L across ${bs.matches_analyzed || 0} tracked games • ${bs.star_player_rate ?? 0}% Star Player.`,
     steps: [
       share3v3 < 55
         ? `Only ${share3v3}% of your wins are 3v3 — play 3v3 modes to build real Ranked skill.`
@@ -915,9 +915,10 @@ function renderCoachTabContent() {
       ]
     : [
         { icon: "⚡", label: "Full Ranked Audit", sub: "Deep Lv 11, kit & 3v3 breakdown", q: "" },
+        { icon: "🧠", label: "Draft & Game Macro", sub: "Lanes, mode rules & draft order tips", q: "Teach me the most important Ranked drafting rules, lane matchups, Super/Hypercharge timings, and mode macro tips tailored to my current Level 11 brawler pool." },
         { icon: "⬆", label: "Who to Max Next?", sub: "Top 3 Ranked carries + Coin/PP costs", q: "For competitive Ranked ONLY, based on my Lv 9-10 brawlers, exact Coin/PP costs, and the current S-tier meta, which exact 3 brawlers should I max to Lv 11 next, with what Pro Build, and why?" },
         { icon: "🛡", label: "Ranked Role Gaps", sub: "Audit all 7 official brawler classes", q: "Audit my Level 11 role coverage across all 7 official classes in detail and tell me which missing roles are hurting me most in Ranked drafts and who to max to fix each gap." },
-        { icon: "🔥", label: "Fix My 3v3 Losses", sub: "Diagnose losing modes & draft mistakes", q: "Break down my recent 3v3 mode W-L and most-lost brawlers in detail to tell me exactly why I am losing competitive games, what mistakes to stop making, and what to draft instead." },
+        { icon: "🔥", label: "Fix My 3v3 Losses", sub: "Diagnose losing modes & draft mistakes", q: "Break down my tracked 3v3 mode W-L and most-lost brawlers in detail to tell me exactly why I am losing competitive games, what in-game mistakes to stop making, and what to draft instead." },
         { icon: "💀", label: "Honest Ranked Roast", sub: "Brutal audit + 3 fast Ranked fixes", q: "Roast my Ranked readiness brutally using my real Lv 11 pool, incomplete kits, and 3v3 stats, then give me 3 concrete Ranked fixes." },
       ];
 
@@ -956,13 +957,13 @@ function renderCoachTabContent() {
             <div class="cvd-g-sub">Only Power 11 brawlers can be drafted in Ranked</div>
           </div>
 
-          <div class="cvd-gauge-card">
+          <div class="cvd-gauge-card" title="Cumulative win rate across ${bs.matches_analyzed || 0} tracked matches (grows automatically every time you check your tag; Supercell API returns last 25 per fetch).">
             <div class="cvd-g-top">
-              <span>🎯 RECENT 3v3 WIN RATE</span>
+              <span>🎯 TRACKED WIN RATE (${bs.matches_analyzed || 0}G)</span>
               <strong class="${(wr ?? 50) >= 55 ? "green-text" : "red-text"}">${wr != null ? `${wr}%` : "N/A"}</strong>
             </div>
             <div class="cvd-bar-track"><div class="cvd-bar-fill ${(wr ?? 50) >= 55 ? "cvd-blue" : "cvd-red"}" style="width:${wr ?? 0}%"></div></div>
-            <div class="cvd-g-sub">${bs.wins || 0}W - ${bs.losses || 0}L • ${spRate}% Star Player rate</div>
+            <div class="cvd-g-sub">${bs.wins || 0}W - ${bs.losses || 0}L • ${spRate}% SP${bs.is_cumulative && bs.recent_25?.win_rate != null ? ` • Last 25: ${bs.recent_25.win_rate}%` : ""}</div>
           </div>
 
           <div class="cvd-gauge-card">

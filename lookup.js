@@ -258,7 +258,7 @@ function computeStrictPlayerRating(p) {
       { label: "Trophies & Peak", score: Number(trophyScore.toFixed(2)), max: 2.5 },
       { label: "3v3 Experience", score: Number(expScore.toFixed(2)), max: 2.0 },
       { label: "Lv 11 Roster Depth", score: Number(rosterScore.toFixed(2)), max: 2.0 },
-      { label: "Recent Win Rate", score: Number(wrScore.toFixed(2)), max: 2.0 },
+      { label: "Tracked Win Rate", score: Number(wrScore.toFixed(2)), max: 2.0 },
       { label: "Carry & 1k+ Mastery", score: Number(carryScore.toFixed(2)), max: 1.5 },
     ],
   };
@@ -895,8 +895,8 @@ function generatePlayerCoaching(p, rating) {
     });
   }
 
-  // 3. Recent Win Rate, Per-Mode & Per-Brawler Breakdown
-  const wrItem = getBreakdownItem(rating, "Recent Win");
+  // 3. Tracked Win Rate, Per-Mode & Per-Brawler Breakdown
+  const wrItem = getBreakdownItem(rating, "Tracked Win");
   const matches = bs.recent_matches || [];
   if (wrItem.gap >= 0.15 || (bs.win_rate != null && bs.win_rate < 65)) {
     const modeStats = new Map();
@@ -1887,7 +1887,7 @@ function renderCompareResult(p1, p2) {
     { label: "3v3 Share (%)", v1: r1.share_3v3_pct, v2: r2.share_3v3_pct, fmt: (v) => `${v}%` },
     { label: "Level 11 Brawlers", v1: p1.power11_count || 0, v2: p2.power11_count || 0, fmt: (v) => `${v}` },
     { label: "1,000+ Trophy Brawlers", v1: p1.max_tier_brawlers || 0, v2: p2.max_tier_brawlers || 0, fmt: (v) => `${v}` },
-    { label: "Recent Win Rate", v1: bs1.win_rate ?? null, v2: bs2.win_rate ?? null, fmt: (v) => (v != null ? `${v}%` : "N/A") },
+    { label: "Tracked Win Rate", v1: bs1.win_rate ?? null, v2: bs2.win_rate ?? null, fmt: (v) => (v != null ? `${v}%` : "N/A") },
     { label: "Star Player Rate", v1: bs1.star_player_rate ?? null, v2: bs2.star_player_rate ?? null, fmt: (v) => (v != null ? `${v}%` : "N/A") },
   ];
 
@@ -2469,7 +2469,7 @@ function renderPlayerProfile(p) {
           <div class="stat-tile"><span>${BV.esc(benchLbl)}</span><strong class="${diffBench >= 0 ? "green-text" : "red-text"}">${formatSignedTrophies(diffBench)}</strong></div>
           <div class="stat-tile"><span>Peak Trophies</span><strong>${(p.highest_trophies || 0).toLocaleString()}</strong></div>
           <div class="stat-tile"><span>3v3 Wins (${rating.share_3v3_pct}%)</span><strong>${(p.victories_3v3 || 0).toLocaleString()}</strong></div>
-          <div class="stat-tile"><span>Recent WR</span><strong class="${(bs.win_rate ?? 50) >= 55 ? "green-text" : "red-text"}">${bs.win_rate != null ? `${bs.win_rate}%` : "N/A"}</strong></div>
+          <div class="stat-tile" title="Cumulative win rate across ${bs.matches_analyzed || 0} tracked matches${bs.tracked_since ? ` since ${bs.tracked_since}` : ""}. Grows automatically every time you check your tag (Supercell API returns the latest 25 per fetch)."><span>Tracked WR (${bs.matches_analyzed || 0}g)</span><strong class="${(bs.win_rate ?? 50) >= 55 ? "green-text" : "red-text"}">${bs.win_rate != null ? `${bs.win_rate}%` : "N/A"}</strong></div>
           <div class="stat-tile"><span>Star Player</span><strong class="gold-text">${bs.star_player_rate != null ? `${bs.star_player_rate}%` : "N/A"}</strong></div>
           <div class="stat-tile"><span>Level 11s${cb?.is_live && cb?.lv11_top_pct ? ` (Top ${cb.lv11_top_pct}%)` : ""}</span><strong class="green-text">${p.power11_count || 0} / ${p.brawlers_owned || 0}</strong></div>
           <div class="stat-tile"><span>1,000+ Brawlers</span><strong>${p.max_tier_brawlers || 0}</strong></div>
@@ -3043,7 +3043,7 @@ function downloadPlayerCardPng(p, rating, verdict) {
     { lbl: cb?.is_live ? `VS ${benchK}K COMM AVG` : `VS ${benchK}K AVG`, val: `${diffBench >= 0 ? "+" : "-"}${Math.abs(diffBench).toLocaleString()}`, col: diffBench >= 0 ? "#2ee59d" : "#ff4d6d" },
     { lbl: "3V3 WINS", val: `${(p.victories_3v3 || 0).toLocaleString()} (${rating?.share_3v3_pct ?? 0}%)`, col: "#f8fafc" },
     { lbl: "LEVEL 11s", val: `${p.power11_count || 0} / ${p.brawlers_owned || 0}`, col: "#2ee59d" },
-    { lbl: "RECENT WR", val: bs.win_rate != null ? `${bs.win_rate}%` : "N/A", col: (bs.win_rate ?? 50) >= 55 ? "#2ee59d" : "#ff4d6d" },
+    { lbl: `TRACKED WR (${bs.matches_analyzed || 0}G)`, val: bs.win_rate != null ? `${bs.win_rate}%` : "N/A", col: (bs.win_rate ?? 50) >= 55 ? "#2ee59d" : "#ff4d6d" },
     { lbl: "1,000+ BRAWLERS", val: String(p.max_tier_brawlers || 0), col: "#38bdf8" },
   ];
 
