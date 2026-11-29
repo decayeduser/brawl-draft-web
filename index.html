@@ -25,7 +25,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/styles.css?v=42" />
+  <link rel="stylesheet" href="/styles.css?v=43" />
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
@@ -70,9 +70,9 @@
           Real-time class-balanced Drafting AI, Vault AI Ranked Coach, Pro Draft Quiz, and live Counter Picker — trained 24/7 on real pro matches.
         </p>
         <div class="home-cmd-actions">
-          <a href="/drafting/" class="btn btn-gold home-cta">⚔ Launch Drafting AI →</a>
-          <a href="/training/" class="btn btn-blue home-cta">✦ Personal Training</a>
-          <a href="/counters/" class="btn btn-ghost home-cta">🛡 Counter Picker</a>
+          <a href="/drafting/?demo=1" class="btn btn-gold home-cta">⚡ Try Instant Draft Demo →</a>
+          <a href="/drafting/" class="btn btn-blue home-cta">⚔ Launch Drafting AI</a>
+          <a href="/training/" class="btn btn-ghost home-cta">✦ Personal Training</a>
         </div>
         <div class="home-kpi-strip">
           <div class="home-kpi-pill"><strong id="kpi-matches">--</strong><span>Pro Matches</span></div>
@@ -98,6 +98,7 @@
             spellcheck="false"
           />
           <button type="submit" id="home-tag-btn" class="btn btn-gold btn-sm">Connect</button>
+          <button type="button" id="home-demo-btn" class="btn btn-ghost btn-sm" title="Preview with an 80k+ pro profile">⚡ Demo</button>
           <button type="button" id="home-tag-clear" class="btn btn-danger btn-sm hidden">✕</button>
         </form>
         <div id="home-player-pill" class="connected-player-pill hidden" style="margin-top:10px;"></div>
@@ -216,7 +217,7 @@
   </div>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="/shared.js?v=37"></script>
+  <script src="/shared.js?v=38"></script>
   <script>
     function parseScTime(raw) {
       if (!raw) return null;
@@ -239,7 +240,12 @@
       const form = document.getElementById("home-tag-form");
       const input = document.getElementById("home-tag-input");
       const btn = document.getElementById("home-tag-btn");
+      const demoBtn = document.getElementById("home-demo-btn");
       const clearBtn = document.getElementById("home-tag-clear");
+      demoBtn?.addEventListener("click", () => {
+        input.value = BV.DEMO_PRO_TAG || "#9PJC0YYJ0";
+        form.dispatchEvent(new Event("submit", { cancelable: true }));
+      });
       const pill = document.getElementById("home-player-pill");
       let connectedProfile = null;
       const rotationByMap = new Map();

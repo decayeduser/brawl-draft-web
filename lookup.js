@@ -2788,6 +2788,20 @@ document.addEventListener("DOMContentLoaded", () => {
     btn.addEventListener("click", () => setLookupType(btn.dataset.type));
   });
 
+  document.getElementById("lookup-demo-btn")?.addEventListener("click", () => {
+    const pro1 = BV.DEMO_PRO_TAG || "#9PJC0YYJ0";
+    const pro2 = BV.DEMO_RIVAL_TAG || "#JQ8VYYJ98";
+    if (LOOKUP_STATE.type === "compare") {
+      document.getElementById("lookup-tag-input").value = pro1;
+      document.getElementById("lookup-tag-input-2").value = pro2;
+      runCompare(pro1, pro2);
+    } else {
+      setLookupType("player");
+      document.getElementById("lookup-tag-input").value = pro1;
+      runLookup("player", pro1);
+    }
+  });
+
   document.getElementById("lookup-form").addEventListener("submit", (e) => {
     e.preventDefault();
     if (LOOKUP_STATE.type === "compare") {

@@ -1076,6 +1076,8 @@ window.BV = (() => {
 
   return {
     CLEAN_BASE_URL,
+    DEMO_PRO_TAG: "#9PJC0YYJ0",
+    DEMO_RIVAL_TAG: "#JQ8VYYJ98",
     sb,
     authReady,
     getAuthUser: () => currentUser,

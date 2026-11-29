@@ -1354,6 +1354,13 @@ document.addEventListener("DOMContentLoaded", async () => {
     btn.addEventListener("click", () => setCoachType(btn.dataset.ctype));
   });
 
+  document.getElementById("coach-demo-btn")?.addEventListener("click", () => {
+    const proTag = BV.DEMO_PRO_TAG || "#9PJC0YYJ0";
+    setCoachType("player");
+    document.getElementById("coach-tag-input").value = proTag;
+    loadCoachTarget("player", proTag);
+  });
+
   document.getElementById("coach-load-form").addEventListener("submit", (e) => {
     e.preventDefault();
     loadCoachTarget(COACH_STATE.type, document.getElementById("coach-tag-input").value);

@@ -6394,6 +6394,23 @@ html, body {
   .gr3-right { display: none; }
   .gr3-title { font-size: 14.5px; }
 }
+
+.rec-reason-v2 {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: 5px;
+  font-size: 11.5px;
+  line-height: 1.38;
+  color: #dbe4ff;
+  background: rgba(255, 201, 40, 0.08);
+  border: 1px solid rgba(255, 201, 40, 0.22);
+  border-radius: 8px;
+  padding: 5px 8px;
+  margin: 4px 0 6px;
+}
+.rec-why-icon {
+  flex-shrink: 0;
+}
 .bv-pv-tag-box {
   display: flex;
   align-items: center;

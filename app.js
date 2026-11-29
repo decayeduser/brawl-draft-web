@@ -774,8 +774,8 @@ async function requestRecommendations() {
       barBg.appendChild(barFill);
 
       const reason = document.createElement("div");
-      reason.className = "rec-reason";
-      reason.textContent = rec.reason_tag;
+      reason.className = "rec-reason rec-reason-v2";
+      reason.innerHTML = `<span class="rec-why-icon">💡</span> <span>${BV.esc(rec.reason_tag)}</span>`;
 
       const statsRow = document.createElement("div");
       statsRow.className = "rec-stats-row";
@@ -1064,10 +1064,23 @@ document.addEventListener("DOMContentLoaded", () => {
     btn.addEventListener("click", () => setMobileView(btn.dataset.view));
   });
 
+  document.getElementById("draft-demo-pro-btn")?.addEventListener("click", () => {
+    const demoTag = BV.DEMO_PRO_TAG || "#9PJC0YYJ0";
+    document.getElementById("draft-player-tag").value = demoTag;
+    loadPlayerForDraft(demoTag, false);
+  });
+
   const savedTag = BV.getSavedTag();
+  const urlParams = new URLSearchParams(window.location.search);
+  const isDemoMode = urlParams.get("demo") === "1";
+
   if (savedTag) {
     document.getElementById("draft-player-tag").value = savedTag;
     loadPlayerForDraft(savedTag, false);
+  } else if (isDemoMode) {
+    const demoTag = BV.DEMO_PRO_TAG || "#9PJC0YYJ0";
+    document.getElementById("draft-player-tag").value = demoTag;
+    loadPlayerForDraft(demoTag, false);
   }
 
   BV.onAuthChange(() => {
@@ -1079,5 +1092,19 @@ document.addEventListener("DOMContentLoaded", () => {
     requestRecommendations();
   });
 
-  loadMetadata();
+  loadMetadata().then(() => {
+    if (isDemoMode && !STATE.allyPicks.some(Boolean) && !STATE.enemyPicks.some(Boolean)) {
+      STATE.mode = "gemGrab";
+      const modeSel = document.getElementById("mode-select");
+      if (modeSel) modeSel.value = "gemGrab";
+      populateMapsForMode("gemGrab", "Hard Rock Mine");
+      STATE.bans = ["MELODIE", "LILY", null, null, null, null];
+      STATE.allyPicks = ["GUS", null, null];
+      STATE.enemyPicks = ["FRANK", "SANDY", null];
+      STATE.blueFirstPick = true;
+      STATE.activeTurn = 4;
+      renderAll();
+      requestRecommendations();
+    }
+  });
 });
