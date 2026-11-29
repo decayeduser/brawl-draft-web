@@ -2,9 +2,9 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta http-equiv="refresh" content="0; url=/home/" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#0b0f26" />
-  <title>BrawlVault</title>
+  <title>BrawlVault • Brawl Stars AI Hub</title>
   <!-- BrawlVault SEO & Social Previews -->
   <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   <link rel="canonical" href="https://brawlvault.online/" />
@@ -22,23 +22,552 @@
   <meta name="twitter:description" content="Live Brawl Stars Ranked Drafting AI, Vault AI Coach, Counter Picker, Pro Tier List, Upgrade Guide, and 50k-benchmark Player & Clan Stats." />
   <meta name="twitter:image" content="https://brawlvault.online/og-card.png" />
   <!-- /BrawlVault SEO -->
-  <style>
-    body {
-      margin: 0;
-      min-height: 100vh;
-      display: grid;
-      place-items: center;
-      background: #090d1f;
-      color: #f5f7ff;
-      font-family: system-ui, -apple-system, sans-serif;
-    }
-    a { color: #ffc928; font-weight: 700; }
-  </style>
-  <script>
-    window.location.replace("/home/" + window.location.search + window.location.hash);
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/styles.css?v=42" />
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "WebApplication",
+    "name": "BrawlVault",
+    "url": "https://brawlvault.online/",
+    "applicationCategory": "GameApplication",
+    "operatingSystem": "Web",
+    "isAccessibleForFree": true,
+    "description": "Free, ad-free Brawl Stars Ranked Drafting AI, Vault AI Coach, Counter Picker, Pro Tier List, Community Guides, and Player/Clan Lookup powered by the official Brawl Stars API."
+  }
   </script>
 </head>
 <body>
-  <p>Redirecting to <a href="/home/">BrawlVault Home</a>...</p>
+  <div class="app-shell">
+    <!-- Top Site Navigation -->
+    <nav class="site-nav" aria-label="Main navigation">
+      <a href="/home/" class="nav-brand">
+        <span class="nav-star" aria-hidden="true">★</span>
+        <span class="brawl-title nav-logo">BRAWLVAULT</span>
+      </a>
+      <div class="nav-links">
+        <a href="/home/" class="nav-link active" aria-current="page">Home</a>
+        <a href="/drafting/" class="nav-link">Drafting</a>
+        <a href="/tierlist/" class="nav-link">Tier List</a>
+        <a href="/counters/" class="nav-link">Counter Picker</a>
+        <a href="/training/" class="nav-link">Personal Training</a>
+        <a href="/guides/" class="nav-link">Guides</a>
+        <a href="/lookup/" class="nav-link">Player/Clan Lookup</a>
+      </div>
+    </nav>
+
+    <!-- Upgraded 2-Column Ranked Command Center Hero -->
+    <section class="home-cmd-hero">
+      <div class="home-cmd-left">
+        <div class="home-hero-badge">
+          <span id="home-status-dot" class="dot online"></span>
+          <span id="home-status-text">Connecting to BrawlVault Live AI Engine...</span>
+        </div>
+        <h1 class="brawl-title home-cmd-title">WIN MORE <span class="gold-text">RANKED</span> GAMES</h1>
+        <p class="home-cmd-sub">
+          Real-time class-balanced Drafting AI, Vault AI Ranked Coach, Pro Draft Quiz, and live Counter Picker — trained 24/7 on real pro matches.
+        </p>
+        <div class="home-cmd-actions">
+          <a href="/drafting/" class="btn btn-gold home-cta">⚔ Launch Drafting AI →</a>
+          <a href="/training/" class="btn btn-blue home-cta">✦ Personal Training</a>
+          <a href="/counters/" class="btn btn-ghost home-cta">🛡 Counter Picker</a>
+        </div>
+        <div class="home-kpi-strip">
+          <div class="home-kpi-pill"><strong id="kpi-matches">--</strong><span>Pro Matches</span></div>
+          <div class="home-kpi-pill"><strong id="kpi-pros">--</strong><span>Tracked Pros</span></div>
+          <div class="home-kpi-pill"><strong id="kpi-maps">--</strong><span>Live Maps</span></div>
+        </div>
+      </div>
+
+      <div class="home-cmd-card">
+        <div class="verdict-eyebrow" style="margin-bottom:4px;">⚡ YOUR RANKED COMMAND CARD</div>
+        <h2 class="brawl-title" style="font-size:18px;margin-bottom:8px;">Connect Your Brawl Stars #TAG</h2>
+        <p class="muted-tag" style="margin-bottom:10px;line-height:1.45;">
+          Syncs across Drafting (Lv 11 filter), Personal Training, Upgrade Guide, and Map Cheat-Sheets.
+        </p>
+        <form id="home-tag-form" class="tag-input-row">
+          <input
+            type="text"
+            id="home-tag-input"
+            class="search-input tag-field"
+            placeholder="Enter Player Tag (e.g. #2PP)"
+            autocomplete="off"
+            autocapitalize="characters"
+            spellcheck="false"
+          />
+          <button type="submit" id="home-tag-btn" class="btn btn-gold btn-sm">Connect</button>
+          <button type="button" id="home-tag-clear" class="btn btn-danger btn-sm hidden">✕</button>
+        </form>
+        <div id="home-player-pill" class="connected-player-pill hidden" style="margin-top:10px;"></div>
+        <div id="home-player-quick" class="home-player-quick hidden">
+          <a href="/drafting/" class="btn btn-ghost btn-sm">⚔ Draft w/ My Lv11s</a>
+          <a href="/training/" class="btn btn-ghost btn-sm">✦ Vault AI Coach</a>
+          <a href="/training/?tab=upgrade" class="btn btn-ghost btn-sm">⬆ Upgrades</a>
+        </div>
+      </div>
+    </section>
+
+    <!-- Live Map Rotation & Best Teams Right Now -->
+    <section class="panel rotation-panel" id="live-rotation-section">
+      <div class="rotation-head">
+        <div>
+          <div class="verdict-eyebrow">LIVE EVENTS • UPDATED AUTOMATICALLY</div>
+          <h2 class="brawl-title rotation-title">🗺 LIVE MAP ROTATION &amp; BEST TEAMS RIGHT NOW</h2>
+        </div>
+        <span id="rotation-badge" class="stat-chip chip-pick">LOADING LIVE MAPS...</span>
+      </div>
+      <div id="rotation-grid" class="rotation-grid">
+        <div class="empty-card">Loading active Brawl Stars maps &amp; AI comps...</div>
+      </div>
+    </section>
+
+    <!-- Tools Grid -->
+    <section class="home-grid">
+      <a href="/drafting/" class="home-card home-card-featured">
+        <div class="home-card-top">
+          <span class="home-card-icon">⚔</span>
+          <span class="home-card-tag">LIVE AI</span>
+        </div>
+        <h2 class="brawl-title home-card-title">Ranked Drafting</h2>
+        <p class="home-card-desc">
+          Real-time Top 10 picks with snake draft order, bans, counters, synergies — plus a <strong>Power 11 filter</strong> for your own account.
+        </p>
+        <span class="home-card-link">Launch Drafting →</span>
+      </a>
+
+      <a href="/training/" class="home-card home-card-featured">
+        <div class="home-card-top">
+          <span class="home-card-icon">✦</span>
+          <span class="home-card-tag tag-gold">AI + UPGRADES</span>
+        </div>
+        <h2 class="brawl-title home-card-title">Personal Training &amp; AI Coach</h2>
+        <p class="home-card-desc">
+          Personalized Vault AI coaching, 4-stage Goal Roadmap, Action Plan, and your full Power 11 Upgrade Guide with pro builds &amp; Coin/PP costs.
+        </p>
+        <span class="home-card-link">Open Personal Training →</span>
+      </a>
+
+      <a href="/tierlist/" class="home-card home-card-featured">
+        <div class="home-card-top">
+          <span class="home-card-icon">🏆</span>
+          <span class="home-card-tag tag-blue">S – D TIERS</span>
+        </div>
+        <h2 class="brawl-title home-card-title">AI Tier List</h2>
+        <p class="home-card-desc">
+          Current AI-ranked tier list across Overall Ranked, every Game Mode, and every active Map — tap any brawler for synergies &amp; builds.
+        </p>
+        <span class="home-card-link">Browse Tier List →</span>
+      </a>
+
+      <a href="/counters/" class="home-card home-card-featured">
+        <div class="home-card-top">
+          <span class="home-card-icon">🛡</span>
+          <span class="home-card-tag tag-blue">MATCHUPS</span>
+        </div>
+        <h2 class="brawl-title home-card-title">Counter Picker</h2>
+        <p class="home-card-desc">
+          Pick any enemy brawler and map to instantly see their hardest counters, strongest teammates, and worst maps from pro data.
+        </p>
+        <span class="home-card-link">Open Counter Picker →</span>
+      </a>
+
+      <a href="/guides/" class="home-card home-card-featured">
+        <div class="home-card-top">
+          <span class="home-card-icon">📖</span>
+          <span class="home-card-tag tag-gold">COMMUNITY</span>
+        </div>
+        <h2 class="brawl-title home-card-title">Match Guides</h2>
+        <p class="home-card-desc">
+          Read and publish community brawler &amp; map strategy guides with builds, matchups, upvotes, and Google Sign-In.
+        </p>
+        <span class="home-card-link">Explore Guides →</span>
+      </a>
+
+      <a href="/lookup/" class="home-card home-card-featured">
+        <div class="home-card-top">
+          <span class="home-card-icon">🔍</span>
+          <span class="home-card-tag tag-purple">RATED / 10</span>
+        </div>
+        <h2 class="brawl-title home-card-title">Player/Clan Lookup</h2>
+        <p class="home-card-desc">
+          Inspect any player's trophies, win rate, W/L ratio, Star Player %, Lv 11 depth, or any clan roster — with a full score out of 10 and improvement plan.
+        </p>
+        <span class="home-card-link">Search Players &amp; Clans →</span>
+      </a>
+    </section>
+
+    <div id="map-cheatsheet-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Map Cheat-Sheet">
+      <div class="modal-card acct-modal-card dyn-fade" style="max-width:660px;">
+        <button type="button" id="cheatsheet-close" class="modal-close" aria-label="Close">✕</button>
+        <div id="cheatsheet-eyebrow" class="verdict-eyebrow" style="margin-bottom:4px;">📋 LIVE MAP CHEAT-SHEET</div>
+        <h3 id="cheatsheet-title" class="brawl-title" style="font-size:22px;margin-bottom:12px;">Loading Map...</h3>
+        <div id="cheatsheet-body"></div>
+      </div>
+    </div>
+
+    <footer class="site-footer">
+      <p>
+        <a href="/about/">About &amp; Safety</a> • <a href="/privacy/">Privacy Policy</a> • This material is unofficial and is not endorsed by Supercell. For more information see Supercell's Fan Content Policy:
+        <a href="https://supercell.com/en/fan-content-policy/" target="_blank" rel="noopener noreferrer">www.supercell.com/fan-content-policy</a>.
+      </p>
+    </footer>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="/shared.js?v=37"></script>
+  <script>
+    function parseScTime(raw) {
+      if (!raw) return null;
+      const m = String(raw).match(/^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})/);
+      if (!m) return null;
+      return new Date(`${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}:${m[6]}Z`);
+    }
+
+    function formatCountdown(endRaw) {
+      const dt = parseScTime(endRaw);
+      if (!dt) return "Active Now";
+      const diffSec = Math.floor((dt.getTime() - Date.now()) / 1000);
+      if (diffSec <= 0) return "Rotating soon";
+      const h = Math.floor(diffSec / 3600);
+      const m = Math.floor((diffSec % 3600) / 60);
+      return h > 0 ? `Ends in ${h}h ${m}m` : `Ends in ${m}m`;
+    }
+
+    document.addEventListener("DOMContentLoaded", () => {
+      const form = document.getElementById("home-tag-form");
+      const input = document.getElementById("home-tag-input");
+      const btn = document.getElementById("home-tag-btn");
+      const clearBtn = document.getElementById("home-tag-clear");
+      const pill = document.getElementById("home-player-pill");
+      let connectedProfile = null;
+      const rotationByMap = new Map();
+
+      function showPlayer(p) {
+        connectedProfile = p;
+        const v3 = p.victories_3v3 || 0;
+        const sd = (p.solo_victories || 0) + (p.duo_victories || 0);
+        const share3v3 = Math.round((v3 / Math.max(1, v3 + sd)) * 100);
+        pill.className = "connected-player-pill";
+        pill.innerHTML = `
+          <span><strong>${BV.esc(p.name)}</strong> (${BV.esc(p.tag)})</span>
+          <span class="lv11-badge">LV 11: ${p.power11_count}</span>
+          <span>3v3: ${share3v3}%</span>
+          <span class="rating-mini">${p.rating.score}/10</span>
+        `;
+        clearBtn.classList.remove("hidden");
+        document.getElementById("home-player-quick")?.classList.remove("hidden");
+      }
+
+      async function connectTag(raw, force = false) {
+        const norm = BV.normalizeTag(raw);
+        if (!norm) return;
+        input.value = norm;
+        btn.disabled = true;
+        btn.textContent = "Loading...";
+        try {
+          BV.setSavedTag(norm);
+          const profile = await BV.fetchPlayer(norm, force);
+          BV.setCachedProfile(profile);
+          showPlayer(profile);
+        } catch (err) {
+          pill.className = "connected-player-pill pill-error";
+          pill.textContent = err.message || "Could not load player tag.";
+        } finally {
+          btn.disabled = false;
+          btn.textContent = "Connect ID";
+        }
+      }
+
+      form.addEventListener("submit", (e) => {
+        e.preventDefault();
+        connectTag(input.value, true);
+      });
+
+      clearBtn.addEventListener("click", () => {
+        connectedProfile = null;
+        BV.setSavedTag("");
+        input.value = "";
+        pill.className = "connected-player-pill hidden";
+        clearBtn.classList.add("hidden");
+        document.getElementById("home-player-quick")?.classList.add("hidden");
+      });
+
+      const csModal = document.getElementById("map-cheatsheet-modal");
+      const csClose = document.getElementById("cheatsheet-close");
+      if (csClose && csModal) {
+        csClose.addEventListener("click", () => csModal.classList.add("hidden"));
+        csModal.addEventListener("click", (e) => {
+          if (e.target === csModal) csModal.classList.add("hidden");
+        });
+      }
+
+      async function openMapCheatSheet(mode, mapName) {
+        const eyebrow = document.getElementById("cheatsheet-eyebrow");
+        const titleEl = document.getElementById("cheatsheet-title");
+        const bodyEl = document.getElementById("cheatsheet-body");
+        if (!csModal || !bodyEl) return;
+
+        const draftUrl = `/drafting/?mode=${encodeURIComponent(mode)}&map=${encodeURIComponent(mapName)}`;
+        eyebrow.textContent = `📋 ${BV.formatMode(mode).toUpperCase()} • MAP CHEAT-SHEET`;
+        titleEl.textContent = mapName;
+        bodyEl.innerHTML = `<div class="muted-tag">Loading live pro meta, bans &amp; your Level 11 matches...</div>`;
+        csModal.classList.remove("hidden");
+
+        try {
+          const [draftRes, tierRes] = await Promise.all([
+            BV.apiFetch("/api/v1/draft/recommend", {
+              method: "POST",
+              body: JSON.stringify({
+                map: mapName,
+                mode,
+                banned_brawlers: [],
+                ally_picks: [],
+                enemy_picks: [],
+                next_pick_slot: 1,
+                is_first_pick_team: true,
+              }),
+            }),
+            BV.apiFetch(`/api/v1/tierlist?mode=${encodeURIComponent(mode)}&map=${encodeURIComponent(mapName)}`),
+          ]);
+
+          const firstPicks = (draftRes.recommendations || []).slice(0, 3);
+          const sAndA = [
+            ...((tierRes.tiers && tierRes.tiers.S) || []),
+            ...((tierRes.tiers && tierRes.tiers.A) || []),
+          ];
+          const rotEv = rotationByMap.get(mapName);
+
+          const firstHtml = firstPicks.length
+            ? firstPicks
+                .map(
+                  (r, i) => `
+                    <div class="stat-tile" style="display:flex;align-items:center;gap:10px;text-align:left;">
+                      <img src="${BV.resolvePortraitUrl(r.portrait, r.brawler_id)}" alt="${BV.esc(r.brawler)}" style="width:40px;height:40px;border-radius:8px;object-fit:cover;" onerror="this.src='https://cdn.brawlify.com/brawlers/borderless/${r.brawler_id}.png'" />
+                      <div style="min-width:0;">
+                        <strong style="display:block;font-size:13.5px;">#${i + 1} ${BV.esc(r.brawler)}</strong>
+                        <span style="font-size:11px;">${r.map_win_rate}% WR • ${r.pick_rate}% PR</span>
+                        <div style="font-size:10.5px;color:var(--gold);margin-top:2px;">${BV.esc(r.reason_tag)}</div>
+                      </div>
+                    </div>
+                  `
+                )
+                .join("")
+            : `<div class="muted-tag">Not enough map data yet.</div>`;
+
+          let myLv11Html = `<div class="muted-tag">Connect your Brawl Stars #TAG on Home to highlight which of <strong>your Level 11 brawlers</strong> dominate ${BV.esc(mapName)}.</div>`;
+          if (connectedProfile && Array.isArray(connectedProfile.power11_brawlers)) {
+            const mySet = new Set(connectedProfile.power11_brawlers.map((n) => n.toUpperCase()));
+            const matches = sAndA.filter((b) => mySet.has(b.name.toUpperCase())).slice(0, 4);
+            if (matches.length) {
+              myLv11Html = `
+                <div class="stats-grid" style="grid-template-columns:repeat(auto-fit,minmax(220px,1fr));">
+                  ${matches
+                    .map((b) => {
+                      const bld = b.build || {};
+                      return `
+                        <div class="stat-tile" style="display:flex;align-items:center;gap:10px;text-align:left;">
+                          <img src="${BV.resolvePortraitUrl(b.portrait, b.id)}" alt="${BV.esc(b.name)}" style="width:38px;height:38px;border-radius:8px;object-fit:cover;" onerror="this.src='https://cdn.brawlify.com/brawlers/borderless/${b.id}.png'" />
+                          <div style="min-width:0;">
+                            <strong style="display:block;font-size:13px;">${BV.esc(b.name)} <span class="tier-pill tier-${b.tier.toLowerCase()}" style="font-size:10px;padding:1px 5px;">${b.tier}</span></strong>
+                            <span style="font-size:11px;">${b.win_rate}% WR • ${BV.esc(bld.star_power || "Meta SP")}</span>
+                          </div>
+                        </div>
+                      `;
+                    })
+                    .join("")}
+                </div>
+              `;
+            } else {
+              myLv11Html = `<div class="muted-tag">None of your current Level 11s are in S/A-tier on ${BV.esc(mapName)} — check the <strong>AI Coach Upgrade Guide</strong>!</div>`;
+            }
+          }
+
+          const compBlock =
+            rotEv && (rotEv.best_comp || []).length
+              ? `
+                <div style="margin-bottom:14px;">
+                  <div class="rot-comp-label" style="margin-bottom:6px;">★ BEST AI 3V3 COMP</div>
+                  <div class="rot-comp-row">
+                    ${rotEv.best_comp
+                      .map(
+                        (b) => `
+                          <div class="rot-brawler">
+                            <img src="${BV.resolvePortraitUrl(b.portrait, b.id)}" alt="${BV.esc(b.name)}" onerror="this.src='https://cdn.brawlify.com/brawlers/borderless/${b.id}.png'" />
+                            <span>${BV.esc(b.name)}</span>
+                          </div>
+                        `
+                      )
+                      .join("")}
+                  </div>
+                </div>
+              `
+              : "";
+
+          const mapImgUrl = BV.resolveMapUrl(mapName);
+          bodyEl.innerHTML = `
+            <div class="cs-top-layout">
+              ${mapImgUrl ? `<img src="${mapImgUrl}" alt="${BV.esc(mapName)}" class="cs-map-img" onerror="this.style.display='none'" />` : ""}
+              <div style="flex:1;min-width:0;">
+                ${compBlock}
+                <div style="margin-bottom:14px;">
+                  <div class="rot-comp-label" style="margin-bottom:6px;">🥇 TOP 3 BEST PICKS FOR THIS MAP</div>
+                  <div class="stats-grid" style="grid-template-columns:repeat(auto-fit,minmax(170px,1fr));">${firstHtml}</div>
+                </div>
+              </div>
+            </div>
+            <div style="margin-bottom:16px;">
+              <div class="rot-comp-label" style="margin-bottom:6px;">⚡ YOUR BEST LEVEL 11 BRAWLERS HERE</div>
+              ${myLv11Html}
+            </div>
+            <div style="display:flex;justify-content:flex-end;gap:8px;">
+              <a href="${draftUrl}" class="btn btn-gold btn-sm" style="text-decoration:none;">Draft This Map →</a>
+            </div>
+          `;
+        } catch (err) {
+          bodyEl.innerHTML = `<div class="muted-tag">${BV.esc(err.message || "Could not load map cheat-sheet right now.")}</div>`;
+        }
+      }
+
+      const saved = BV.getSavedTag();
+      if (saved) {
+        input.value = saved;
+        connectTag(saved, false);
+      }
+
+      BV.authReady.then(() => {
+        const synced = BV.getSavedTag();
+        if (synced && input.value !== synced) {
+          input.value = synced;
+          connectTag(synced, false);
+        }
+      });
+
+      async function loadLiveRotation(metaFallback) {
+        const grid = document.getElementById("rotation-grid");
+        const badge = document.getElementById("rotation-badge");
+        try {
+          const rot = await BV.apiFetch("/api/v1/rotation");
+          const events = (rot.events || []).slice(0, 6);
+          if (!events.length) throw new Error("empty");
+          badge.textContent = `${events.length} LIVE MAPS NOW`;
+          const kpiMaps = document.getElementById("kpi-maps");
+          if (kpiMaps) kpiMaps.textContent = String(events.length);
+          events.forEach((ev) => rotationByMap.set(ev.map, ev));
+          grid.innerHTML = events
+            .map((ev) => {
+              const compHtml = (ev.best_comp || [])
+                .map(
+                  (b) => `
+                    <div class="rot-brawler">
+                      <img src="${BV.resolvePortraitUrl(b.portrait, b.id)}" alt="${BV.esc(b.name)}" onerror="this.src='https://cdn.brawlify.com/brawlers/borderless/${b.id}.png'" />
+                      <span>${BV.esc(b.name)}</span>
+                    </div>
+                  `
+                )
+                .join("");
+              const topChips = (ev.top_picks || [])
+                .map((b) => `<span class="stat-chip">${BV.esc(b.name)} ${b.win_rate}%</span>`)
+                .join("");
+              const metaCounts = metaFallback?.map_match_counts || {};
+              const mapCnt =
+                typeof metaCounts[ev.map] === "number"
+                  ? metaCounts[ev.map]
+                  : (typeof ev.sample_matches === "number" && ev.sample_matches < (metaFallback?.stats?.total_matches || 999999)
+                      ? ev.sample_matches
+                      : 0);
+              const sampleLabel = mapCnt > 0 ? `${mapCnt.toLocaleString()} map matches` : "Mode meta";
+              const draftUrl = `/drafting/?mode=${encodeURIComponent(ev.mode)}&map=${encodeURIComponent(ev.map)}`;
+              return `
+                <article class="rot-card">
+                  <div class="rot-card-top">
+                    <div>
+                      <div class="rot-mode">${BV.esc(BV.formatMode(ev.mode).toUpperCase())}</div>
+                      <h3 class="rot-map">${BV.esc(ev.map)}</h3>
+                    </div>
+                    <span class="rot-timer">⏱ ${BV.esc(formatCountdown(ev.end_time))}</span>
+                  </div>
+                  <div class="rot-comp-label">BEST AI 3V3 COMP</div>
+                  <div class="rot-comp-row">${compHtml}</div>
+                  <div class="rot-picks-row">${topChips}</div>
+                  <div class="rot-card-foot">
+                    <span class="muted-tag">${sampleLabel}</span>
+                    <div style="display:flex;align-items:center;gap:8px;">
+                      <button type="button" class="btn btn-ghost btn-sm rot-cheat-btn" data-mode="${BV.esc(ev.mode)}" data-map="${BV.esc(ev.map)}">📋 Cheat-Sheet</button>
+                      <a href="${draftUrl}" class="coach-cta">Draft →</a>
+                    </div>
+                  </div>
+                </article>
+              `;
+            })
+            .join("");
+          grid.querySelectorAll(".rot-cheat-btn").forEach((b) => {
+            b.addEventListener("click", () => openMapCheatSheet(b.dataset.mode, b.dataset.map));
+          });
+        } catch {
+          // Graceful fallback using active maps from metadata
+          const mapsByMode = metaFallback?.maps_by_mode || {};
+          const counts = metaFallback?.map_match_counts || {};
+          const fallbackCards = [];
+          Object.entries(mapsByMode).forEach(([mode, maps]) => {
+            if (maps && maps.length) {
+              const sorted = [...maps].sort((a, b) => (counts[b] || 0) - (counts[a] || 0));
+              fallbackCards.push({ mode, map: sorted[0], cnt: counts[sorted[0]] || 0 });
+            }
+          });
+          if (!fallbackCards.length) {
+            grid.innerHTML = `<div class="empty-card">Open Ranked Drafting or Tier List to explore active maps.</div>`;
+            badge.textContent = "READY";
+            return;
+          }
+          badge.textContent = "ACTIVE RANKED POOL";
+          grid.innerHTML = fallbackCards
+            .slice(0, 6)
+            .map((ev) => {
+              const draftUrl = `/drafting/?mode=${encodeURIComponent(ev.mode)}&map=${encodeURIComponent(ev.map)}`;
+              return `
+                <article class="rot-card">
+                  <div class="rot-card-top">
+                    <div>
+                      <div class="rot-mode">${BV.esc(BV.formatMode(ev.mode).toUpperCase())}</div>
+                      <h3 class="rot-map">${BV.esc(ev.map)}</h3>
+                    </div>
+                    <span class="rot-timer">${ev.cnt.toLocaleString()} pro games</span>
+                  </div>
+                  <div class="rot-card-foot">
+                    <button type="button" class="btn btn-ghost btn-sm rot-cheat-btn" data-mode="${BV.esc(ev.mode)}" data-map="${BV.esc(ev.map)}">📋 Cheat-Sheet</button>
+                    <a href="${draftUrl}" class="coach-cta">Draft →</a>
+                  </div>
+                </article>
+              `;
+            })
+            .join("");
+          grid.querySelectorAll(".rot-cheat-btn").forEach((b) => {
+            b.addEventListener("click", () => openMapCheatSheet(b.dataset.mode, b.dataset.map));
+          });
+        }
+      }
+
+      (async () => {
+        let meta = null;
+        try {
+          meta = await BV.apiFetch("/api/v1/metadata");
+          const s = meta.stats || {};
+          document.getElementById("home-status-dot").className = s.api_status?.ok === false ? "dot warn" : "dot online";
+          document.getElementById("home-status-text").textContent =
+            `Live AI Online • ${(s.total_matches || 0).toLocaleString()} Pro Matches • ${(s.tracked_top_players || 0).toLocaleString()} Pros`;
+          const km = document.getElementById("kpi-matches");
+          const kp = document.getElementById("kpi-pros");
+          if (km) km.textContent = (s.total_matches || 0).toLocaleString();
+          if (kp) kp.textContent = (s.tracked_top_players || 0).toLocaleString();
+        } catch {
+          document.getElementById("home-status-dot").className = "dot warn";
+          document.getElementById("home-status-text").textContent = "Connecting to BrawlVault AI Engine...";
+        }
+        loadLiveRotation(meta);
+      })();
+    });
+  </script>
 </body>
 </html>

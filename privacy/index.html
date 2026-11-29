@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0b0f26" />
+  <title>Privacy Policy • BrawlVault</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <link rel="canonical" href="https://brawlvault.online/privacy/" />
+  <meta name="description" content="BrawlVault Privacy Policy: how we handle optional Google Sign-In, public Brawl Stars player tags, and user data." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/styles.css?v=42" />
+</head>
+<body>
+  <div class="app-shell">
+    <nav class="site-nav" aria-label="Main navigation">
+      <a href="/home/" class="nav-brand">
+        <span class="nav-star" aria-hidden="true">★</span>
+        <span class="brawl-title nav-logo">BRAWLVAULT</span>
+      </a>
+      <div class="nav-links">
+        <a href="/home/" class="nav-link">Home</a>
+        <a href="/drafting/" class="nav-link">Drafting</a>
+        <a href="/tierlist/" class="nav-link">Tier List</a>
+        <a href="/counters/" class="nav-link">Counter Picker</a>
+        <a href="/training/" class="nav-link">Personal Training</a>
+        <a href="/guides/" class="nav-link">Guides</a>
+        <a href="/lookup/" class="nav-link">Player/Clan Lookup</a>
+      </div>
+    </nav>
+
+    <header class="page-header-card">
+      <div>
+        <h1 class="brawl-title page-title">PRIVACY POLICY</h1>
+        <p class="page-sub">
+          Clear, simple, and transparent — BrawlVault is free, ad-free, and never sells your data.
+        </p>
+      </div>
+    </header>
+
+    <section class="panel" style="display:flex;flex-direction:column;gap:16px;line-height:1.65;color:#dbe4ff;">
+      <div>
+        <h2 class="brawl-title" style="font-size:19px;color:var(--gold);margin-bottom:6px;">1. What Information We Collect</h2>
+        <ul style="margin-left:20px;display:flex;flex-direction:column;gap:6px;">
+          <li><strong>Public Brawl Stars Tags:</strong> When you look up or link a public Brawl Stars <code>#TAG</code>, we fetch publicly available game statistics from Supercell's official Brawl Stars API.</li>
+          <li><strong>Optional Google Sign-In (Supabase Auth):</strong> If you choose to sign in with Google to publish Guides, use Vault AI Coach, save chat history, or add friends, we receive only your Google display name, profile avatar URL, and email address via OAuth. We never see your Google password.</li>
+          <li><strong>No Supercell Credentials:</strong> We never ask for or store Supercell ID logins, passwords, or verification codes.</li>
+        </ul>
+      </div>
+
+      <div>
+        <h2 class="brawl-title" style="font-size:19px;color:var(--gold);margin-bottom:6px;">2. How We Use Your Information</h2>
+        <p>
+          Your information is used solely to operate BrawlVault features: syncing your linked <code>#TAG</code> across tabs, displaying your public BrawlVault profile &amp; badges, enforcing fair daily AI usage limits, and preventing spam or abuse. We do not run third-party advertising trackers and we never sell or rent user data.
+        </p>
+      </div>
+
+      <div>
+        <h2 class="brawl-title" style="font-size:19px;color:var(--gold);margin-bottom:6px;">3. Local Storage &amp; Cookies</h2>
+        <p>
+          We use browser <code>localStorage</code> to remember your linked <code>#TAG</code>, recent lookups, and authentication session so switching tabs is instant.
+        </p>
+      </div>
+
+      <div>
+        <h2 class="brawl-title" style="font-size:19px;color:var(--gold);margin-bottom:6px;">4. Your Control &amp; Data Deletion</h2>
+        <p>
+          You can unlink your Brawl Stars <code>#TAG</code> or sign out at any time from the Account menu (<code>⚙</code>). To request complete deletion of your BrawlVault profile, guides, or chat history, open a request on
+          <a href="https://github.com/decayeduser/brawl-draft-web/issues" target="_blank" rel="noopener noreferrer" style="color:var(--gold);font-weight:700;">GitHub Issues</a>.
+        </p>
+      </div>
+    </section>
+
+    <footer class="site-footer">
+      <p>
+        <a href="/about/">About &amp; Safety</a> • <a href="/privacy/">Privacy Policy</a> •
+        This material is unofficial and is not endorsed by Supercell (<a href="https://supercell.com/en/fan-content-policy/" target="_blank" rel="noopener noreferrer">Fan Content Policy</a>).
+      </p>
+    </footer>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="/shared.js?v=37"></script>
+</body>
+</html>

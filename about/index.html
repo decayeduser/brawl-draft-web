@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0b0f26" />
+  <title>About &amp; Safety • BrawlVault</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <link rel="canonical" href="https://brawlvault.online/about/" />
+  <meta name="description" content="About BrawlVault: a 100% free, ad-free Brawl Stars Ranked drafting AI and analytics fan tool powered by the official Brawl Stars API." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/styles.css?v=42" />
+</head>
+<body>
+  <div class="app-shell">
+    <nav class="site-nav" aria-label="Main navigation">
+      <a href="/home/" class="nav-brand">
+        <span class="nav-star" aria-hidden="true">★</span>
+        <span class="brawl-title nav-logo">BRAWLVAULT</span>
+      </a>
+      <div class="nav-links">
+        <a href="/home/" class="nav-link">Home</a>
+        <a href="/drafting/" class="nav-link">Drafting</a>
+        <a href="/tierlist/" class="nav-link">Tier List</a>
+        <a href="/counters/" class="nav-link">Counter Picker</a>
+        <a href="/training/" class="nav-link">Personal Training</a>
+        <a href="/guides/" class="nav-link">Guides</a>
+        <a href="/lookup/" class="nav-link">Player/Clan Lookup</a>
+      </div>
+    </nav>
+
+    <header class="page-header-card">
+      <div>
+        <h1 class="brawl-title page-title">ABOUT BRAWLVAULT</h1>
+        <p class="page-sub">
+          An independent, 100% free, ad-free Brawl Stars Ranked drafting AI, training hub, and community analytics project.
+        </p>
+      </div>
+    </header>
+
+    <section class="panel" style="display:flex;flex-direction:column;gap:16px;line-height:1.65;color:#dbe4ff;">
+      <div>
+        <h2 class="brawl-title" style="font-size:20px;color:var(--gold);margin-bottom:6px;">🛡 Account Safety Guarantee</h2>
+        <p>
+          <strong>BrawlVault will NEVER ask for your Supercell ID, email password, verification codes, or payment information.</strong>
+          We do not offer free gems, mods, hacks, or account boosts.
+        </p>
+        <p style="margin-top:8px;">
+          All player and club statistics are read strictly from the <strong>official public Brawl Stars API</strong> using only your public in-game player tag (e.g. <code>#2PP</code>). Optional tag verification uses a temporary in-game starter Profile Icon check — zero passwords or account access required.
+        </p>
+      </div>
+
+      <div>
+        <h2 class="brawl-title" style="font-size:20px;color:var(--gold);margin-bottom:6px;">⚡ What BrawlVault Offers</h2>
+        <ul style="margin-left:20px;display:flex;flex-direction:column;gap:6px;">
+          <li><strong>Ranked Drafting AI:</strong> Pick-order-aware ban and pick recommendations trained on live pro Ranked matches.</li>
+          <li><strong>Personal Training &amp; Vault AI Coach:</strong> Interactive pro draft drills, Power 11 upgrade priorities, and personalized Ranked coaching.</li>
+          <li><strong>Tier List, Counter Picker &amp; Guides:</strong> Live map meta, hard counter matchups, and community-written strategy guides.</li>
+          <li><strong>Player &amp; Clan Lookup:</strong> Community percentile benchmarks, 1v1 comparisons, and downloadable PNG player cards.</li>
+        </ul>
+      </div>
+
+      <div>
+        <h2 class="brawl-title" style="font-size:20px;color:var(--gold);margin-bottom:6px;">📬 Contact &amp; Source</h2>
+        <p>
+          Have feedback, bug reports, or a takedown/support request? Reach us via our public GitHub repository:
+          <a href="https://github.com/decayeduser/brawl-draft-web/issues" target="_blank" rel="noopener noreferrer" style="color:var(--gold);font-weight:700;">github.com/decayeduser/brawl-draft-web</a>.
+        </p>
+      </div>
+
+      <div>
+        <h2 class="brawl-title" style="font-size:20px;color:var(--gold);margin-bottom:6px;">📜 Supercell Fan Content Policy</h2>
+        <p class="muted-tag" style="font-size:13px;">
+          This material is unofficial and is not endorsed by Supercell. For more information see Supercell's Fan Content Policy:
+          <a href="https://supercell.com/en/fan-content-policy/" target="_blank" rel="noopener noreferrer" style="color:var(--gold);">www.supercell.com/en/fan-content-policy</a>.
+        </p>
+      </div>
+    </section>
+
+    <footer class="site-footer">
+      <p>
+        <a href="/about/">About &amp; Safety</a> • <a href="/privacy/">Privacy Policy</a> •
+        This material is unofficial and is not endorsed by Supercell (<a href="https://supercell.com/en/fan-content-policy/" target="_blank" rel="noopener noreferrer">Fan Content Policy</a>).
+      </p>
+    </footer>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="/shared.js?v=37"></script>
+</body>
+</html>
