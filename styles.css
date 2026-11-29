@@ -58,7 +58,7 @@ button, .snake-step, .ban-slot, .pick-slot, .brawler-tile, .mini-slot {
 }
 
 .brawl-title {
-  font-family: 'Lilita One', cursive;
+  font-family: var(--font-display);
   letter-spacing: 0.6px;
   text-transform: uppercase;
   text-shadow: 0 2px 0 rgba(0, 0, 0, 0.65);
@@ -511,7 +511,7 @@ button, .snake-step, .ban-slot, .pick-slot, .brawler-tile, .mini-slot {
 }
 
 .snake-step-num {
-  font-family: 'Lilita One', cursive;
+  font-family: var(--font-display);
   font-size: 13px;
   line-height: 1.1;
 }
@@ -636,7 +636,7 @@ button, .snake-step, .ban-slot, .pick-slot, .brawler-tile, .mini-slot {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  font-family: 'Lilita One', cursive;
+  font-family: var(--font-display);
   font-size: 15px;
   letter-spacing: 0.4px;
   margin-bottom: 10px;
@@ -728,7 +728,7 @@ button, .snake-step, .ban-slot, .pick-slot, .brawler-tile, .mini-slot {
 
 .vs-divider {
   text-align: center;
-  font-family: 'Lilita One', cursive;
+  font-family: var(--font-display);
   font-size: 18px;
   color: var(--gold);
   letter-spacing: 2px;
@@ -979,7 +979,7 @@ button, .snake-step, .ban-slot, .pick-slot, .brawler-tile, .mini-slot {
 }
 
 .rec-rank {
-  font-family: 'Lilita One', cursive;
+  font-family: var(--font-display);
   font-size: 18px;
   text-align: center;
   color: var(--muted);
@@ -1263,7 +1263,7 @@ button, .snake-step, .ban-slot, .pick-slot, .brawler-tile, .mini-slot {
   }
 
   .mini-vs {
-    font-family: 'Lilita One', cursive;
+    font-family: var(--font-display);
     font-size: 15px;
     color: var(--gold);
     padding-top: 14px;
@@ -1690,7 +1690,7 @@ button, .snake-step, .ban-slot, .pick-slot, .brawler-tile, .mini-slot {
 }
 
 .upgrade-rank {
-  font-family: 'Lilita One', cursive;
+  font-family: var(--font-display);
   font-size: 18px;
   color: var(--gold);
   min-width: 28px;
@@ -2207,7 +2207,7 @@ button, .snake-step, .ban-slot, .pick-slot, .brawler-tile, .mini-slot {
   cursor: pointer;
 }
 .club-member-row:hover { border-color: var(--gold); }
-.member-rank { font-family: 'Lilita One', cursive; font-size: 15px; color: var(--gold); }
+.member-rank { font-family: var(--font-display); font-size: 15px; color: var(--gold); }
 .member-info { display: flex; flex-direction: column; min-width: 0; }
 .member-info strong { font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .member-meta { font-size: 11px; color: var(--muted); }
@@ -3444,7 +3444,7 @@ button, .snake-step, .ban-slot, .pick-slot, .brawler-tile, .mini-slot {
   background: var(--gold);
   color: #1c1200;
 }
-.cmp-big-score { font-family: 'Lilita One', cursive; font-size: 38px; color: var(--gold); line-height: 1; }
+.cmp-big-score { font-family: var(--font-display); font-size: 38px; color: var(--gold); line-height: 1; }
 .cmp-big-score small { font-family: inherit; font-size: 15px; color: var(--muted); }
 .cmp-vs-center { text-align: center; }
 .cmp-vs-text { font-size: 28px; color: var(--gold); }
@@ -3484,110 +3484,181 @@ button, .snake-step, .ban-slot, .pick-slot, .brawler-tile, .mini-slot {
 
 
 /* ============================================================================
-   MINIMAL MODERN UI OVERHAUL (APPLIED ACROSS ALL BRAWLVAULT PAGES)
+   HYPRLAND × CATPPUCCIN MOCHA — MODERN LINUX TILING-WM UI OVERHAUL
+   Unified across all BrawlVault pages (Space Grotesk + Plus Jakarta Sans + JetBrains Mono)
    ============================================================================ */
 :root {
-  --bg-0: #09090b;
-  --bg-1: #0f0f12;
-  --bg-2: #16161b;
-  --surface: #111115;
-  --surface-strong: #18181e;
-  --border: rgba(255, 255, 255, 0.08);
-  --border-strong: rgba(255, 255, 255, 0.16);
+  color-scheme: dark;
+  /* Catppuccin Mocha Surface Ladder */
+  --crust: #11111b;
+  --mantle: #181825;
+  --base: #1e1e2e;
+  --surface0: #313244;
+  --surface1: #45475a;
+  --surface2: #585b70;
 
-  --gold: #f5b727;
-  --gold-soft: rgba(245, 183, 39, 0.12);
-  --blue: #38bdf8;
-  --blue-soft: rgba(56, 189, 248, 0.12);
-  --red: #fb7185;
-  --red-soft: rgba(251, 113, 133, 0.12);
-  --green: #34d399;
-  --text: #fafafa;
-  --muted: #9ca3af;
+  --bg-0: #11111b;
+  --bg-1: #181825;
+  --bg-2: #313244;
+  --surface: rgba(30, 30, 46, 0.88);
+  --surface-strong: #242538;
+  --border: rgba(180, 190, 254, 0.11);
+  --border-strong: rgba(180, 190, 254, 0.22);
 
+  /* Catppuccin Mocha Accents */
+  --gold: #f9e2af;
+  --gold-soft: rgba(249, 226, 175, 0.13);
+  --peach: #fab387;
+  --blue: #89b4fa;
+  --blue-deep: #1e3a6e;
+  --blue-soft: rgba(137, 180, 250, 0.15);
+  --sapphire: #74c7ec;
+  --red: #f38ba8;
+  --red-deep: #5e1d35;
+  --red-soft: rgba(243, 139, 168, 0.15);
+  --green: #a6e3a1;
+  --green-soft: rgba(166, 227, 161, 0.14);
+  --mauve: #cba6f7;
+  --mauve-soft: rgba(203, 166, 247, 0.15);
+  --lavender: #b4befe;
+  --teal: #94e2d5;
+
+  --text: #cdd6f4;
+  --subtext: #bac2de;
+  --muted: #a6adc8;
+  --overlay: #6c7086;
+
+  /* Hyprland Tiling Geometry & Fonts */
   --radius-sm: 8px;
   --radius-md: 12px;
-  --radius-lg: 16px;
+  --radius-lg: 14px;
+  --font-display: 'Space Grotesk', 'Plus Jakarta Sans', system-ui, sans-serif;
+  --font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  --hypr-glow: 0 12px 32px rgba(11, 11, 18, 0.48), 0 0 0 1px rgba(180, 190, 254, 0.22);
+  --hypr-window-shadow: 0 10px 28px rgba(11, 11, 18, 0.36), inset 0 1px 0 rgba(205, 214, 244, 0.05);
+}
+
+html {
+  scrollbar-color: var(--surface1) var(--mantle);
+  scrollbar-width: thin;
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: var(--mantle);
+}
+::-webkit-scrollbar-thumb {
+  background: var(--surface1);
+  border-radius: 999px;
+  border: 2px solid var(--mantle);
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--surface2);
 }
 
 body {
-  background:
-    radial-gradient(900px 420px at 50% -180px, rgba(245, 183, 39, 0.06), transparent 65%),
-    var(--bg-0);
+  background-color: var(--crust);
+  background-image:
+    radial-gradient(960px 520px at 12% -12%, rgba(203, 166, 247, 0.11), transparent 62%),
+    radial-gradient(900px 500px at 88% -10%, rgba(137, 180, 250, 0.11), transparent 62%),
+    radial-gradient(700px 420px at 50% 108%, rgba(148, 226, 213, 0.05), transparent 65%),
+    radial-gradient(rgba(180, 190, 254, 0.055) 1px, transparent 1px);
+  background-size: auto, auto, auto, 24px 24px;
+  background-attachment: fixed;
   color: var(--text);
+  font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
 
 .brawl-title {
-  font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
-  font-weight: 800;
+  font-family: var(--font-display);
+  font-weight: 700;
   letter-spacing: -0.025em;
   text-transform: none;
   text-shadow: none;
 }
 
 .app-shell {
-  max-width: 1280px;
-  padding: 16px 20px 36px;
-  gap: 16px;
+  max-width: 1320px;
+  padding: 14px 20px 40px;
+  gap: 14px;
 }
 
-/* Minimal Frosted Navigation Bar */
+/* ==================== WAYBAR-STYLE FLOATING TOP BAR ==================== */
 .site-nav {
   position: sticky;
   top: 10px;
   z-index: 40;
-  padding: 8px 12px;
-  background: rgba(15, 15, 18, 0.84);
-  border: 1px solid var(--border);
+  padding: 7px 12px;
+  background: rgba(24, 24, 37, 0.82);
+  border: 1px solid rgba(180, 190, 254, 0.14);
   border-radius: 14px;
-  backdrop-filter: blur(16px);
-  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.35);
+  backdrop-filter: blur(18px) saturate(140%);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+  box-shadow: 0 10px 30px rgba(11, 11, 18, 0.45), inset 0 1px 0 rgba(205, 214, 244, 0.06);
+}
+
+.nav-brand {
+  gap: 9px;
 }
 
 .nav-star {
-  width: 24px;
-  height: 24px;
-  border-radius: 6px;
-  background: var(--gold);
-  color: #09090b;
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  background: linear-gradient(135deg, var(--mauve) 0%, var(--blue) 100%);
+  color: var(--crust);
   font-size: 13px;
   font-weight: 900;
+  box-shadow: 0 2px 10px rgba(203, 166, 247, 0.3);
 }
 
 .nav-logo {
+  font-family: var(--font-display);
   font-size: 15px;
-  font-weight: 800;
-  letter-spacing: 0.04em;
+  font-weight: 700;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
+  color: var(--text);
 }
 
 .nav-links {
-  gap: 4px;
+  gap: 3px;
+  padding: 3px;
+  border-radius: 10px;
+  background: rgba(17, 17, 27, 0.56);
+  border: 1px solid rgba(180, 190, 254, 0.08);
 }
 
 .nav-link {
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 600;
   color: var(--muted);
-  padding: 7px 12px;
+  padding: 6px 12px;
   border-radius: 8px;
   border: 1px solid transparent;
+  transition: color 0.15s, background 0.15s, border-color 0.15s, box-shadow 0.15s;
 }
 
 .nav-link:hover {
   color: var(--text);
-  background: rgba(255, 255, 255, 0.05);
+  background: rgba(49, 50, 68, 0.55);
 }
 
 .nav-link.active {
   color: var(--text);
-  background: rgba(255, 255, 255, 0.09);
-  border-color: rgba(255, 255, 255, 0.12);
-  box-shadow: none;
+  background: linear-gradient(135deg, rgba(203, 166, 247, 0.22) 0%, rgba(137, 180, 250, 0.2) 100%);
+  border-color: rgba(180, 190, 254, 0.38);
+  box-shadow: 0 2px 10px rgba(137, 180, 250, 0.14);
 }
 
-/* Clean Minimal Panels, Heroes & Inputs */
+/* ==================== HYPRLAND TILED PANES & SURFACES ==================== */
 .panel,
 .page-header-card,
 .home-hero,
@@ -3605,7 +3676,11 @@ body {
 .top-bar {
   background: var(--surface);
   border: 1px solid var(--border);
-  box-shadow: none;
+  border-radius: var(--radius-lg);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  box-shadow: var(--hypr-window-shadow);
+  transition: border-color 0.18s ease, box-shadow 0.18s ease, transform 0.16s ease;
 }
 
 .home-hero {
@@ -3615,7 +3690,8 @@ body {
 
 .home-card:hover {
   transform: translateY(-2px);
-  border-color: rgba(255, 255, 255, 0.22);
+  border-color: rgba(203, 166, 247, 0.42);
+  box-shadow: var(--hypr-glow);
 }
 
 .home-tag-box,
@@ -3633,56 +3709,100 @@ body {
 .cmp-player-card,
 .progress-svg,
 .progress-first-day {
-  background: var(--bg-1);
+  background: rgba(24, 24, 37, 0.85);
   border-color: var(--border);
 }
 
+.stat-tile:hover,
+.rot-card:hover,
+.coach-card:hover,
+.upgrade-card:hover {
+  border-color: rgba(180, 190, 254, 0.26);
+}
+
 .search-input,
-.select-input {
-  background: var(--bg-0);
+.select-input,
+textarea.search-input {
+  background: var(--mantle);
   border: 1px solid var(--border-strong);
   border-radius: 9px;
   color: var(--text);
   font-weight: 600;
-  transition: border-color 0.15s;
+  transition: border-color 0.15s, box-shadow 0.15s, background 0.15s;
+}
+
+.search-input::placeholder {
+  color: var(--overlay);
 }
 
 .search-input:focus,
 .select-input:focus {
   outline: none;
-  border-color: var(--gold);
+  background: var(--crust);
+  border-color: var(--lavender);
+  box-shadow: 0 0 0 3px rgba(180, 190, 254, 0.16);
 }
 
-/* Crisp Minimal Buttons */
+/* ==================== CATPPUCCIN CONTROLS & BUTTONS ==================== */
 .btn {
   border-radius: 9px;
   font-weight: 700;
-  letter-spacing: 0;
-  transition: background 0.15s, border-color 0.15s, transform 0.1s;
+  letter-spacing: 0.01em;
+  transition: background 0.15s, border-color 0.15s, transform 0.1s, box-shadow 0.15s, filter 0.15s;
 }
 
 .btn-gold {
-  background: var(--text);
-  color: #09090b;
-  border: 1px solid var(--text);
-  box-shadow: none;
+  background: linear-gradient(135deg, var(--gold) 0%, var(--peach) 100%);
+  color: var(--crust);
+  border: 1px solid rgba(249, 226, 175, 0.65);
+  box-shadow: 0 3px 14px rgba(249, 226, 175, 0.18);
 }
-.btn-gold:hover { background: #e4e4e7; }
+.btn-gold:hover {
+  filter: brightness(1.06);
+  box-shadow: 0 5px 18px rgba(249, 226, 175, 0.28);
+}
 
 .btn-blue {
-  background: rgba(56, 189, 248, 0.14);
-  color: #7dd3fc;
-  border: 1px solid rgba(56, 189, 248, 0.32);
+  background: rgba(137, 180, 250, 0.14);
+  color: var(--blue);
+  border: 1px solid rgba(137, 180, 250, 0.36);
   box-shadow: none;
 }
-.btn-blue:hover { background: rgba(56, 189, 248, 0.22); }
+.btn-blue:hover {
+  background: rgba(137, 180, 250, 0.24);
+  border-color: rgba(137, 180, 250, 0.58);
+}
+
+.btn-red {
+  background: rgba(243, 139, 168, 0.16);
+  color: var(--red);
+  border: 1px solid rgba(243, 139, 168, 0.42);
+  box-shadow: none;
+}
+.btn-red:hover {
+  background: rgba(243, 139, 168, 0.26);
+  border-color: rgba(243, 139, 168, 0.65);
+}
+
+.btn-danger {
+  background: rgba(243, 139, 168, 0.12);
+  border-color: rgba(243, 139, 168, 0.36);
+  color: var(--red);
+}
+.btn-danger:hover {
+  background: rgba(243, 139, 168, 0.24);
+  color: var(--text);
+}
 
 .btn-ghost {
-  background: transparent;
+  background: rgba(49, 50, 68, 0.45);
   color: var(--text);
   border: 1px solid var(--border-strong);
 }
-.btn-ghost:hover { background: rgba(255, 255, 255, 0.06); }
+.btn-ghost:hover {
+  background: rgba(69, 71, 90, 0.65);
+  border-color: rgba(180, 190, 254, 0.36);
+}
 
 .filter-pill,
 .sub-tab,
@@ -3696,26 +3816,32 @@ body {
 
 .filter-pill {
   border-color: var(--border);
-  background: var(--bg-1);
+  background: var(--mantle);
+}
+.filter-pill:hover,
+.sub-tab:hover,
+.lookup-type-btn:hover {
+  color: var(--text);
+  border-color: var(--border-strong);
 }
 .filter-pill.active,
 .sub-tab.active,
 .lookup-type-btn.active {
-  background: var(--text);
-  border-color: var(--text);
-  color: #09090b;
+  background: linear-gradient(135deg, rgba(203, 166, 247, 0.22) 0%, rgba(137, 180, 250, 0.2) 100%);
+  border-color: rgba(180, 190, 254, 0.48);
+  color: var(--text);
   font-weight: 700;
 }
 
 .lookup-type-tabs,
 .sub-tabs-bar {
-  background: var(--bg-0);
+  background: var(--crust);
   border: 1px solid var(--border);
 }
 
 .rating-card.score-elite {
   background: var(--surface);
-  border-color: rgba(245, 183, 39, 0.38);
+  border-color: rgba(249, 226, 175, 0.42);
 }
 
 .verdict-panel {
@@ -3728,7 +3854,7 @@ body {
 }
 
 .rb-fill {
-  background: var(--gold);
+  background: linear-gradient(90deg, var(--mauve), var(--blue));
 }
 
 /* ==================== DYNAMIC LOOKUP COMPONENTS ==================== */
@@ -6534,4 +6660,450 @@ html, body {
     display: flex;
     justify-content: flex-end;
   }
+}
+
+
+/* ============================================================================
+   HYPRLAND × CATPPUCCIN MOCHA — COMPONENT & TELEMETRY POLISH LAYER
+   Strictly visual (color, surface, border, typography, shadow) — preserves all
+   desktop & mobile layout/grid/breakpoint rules above.
+   ============================================================================ */
+
+/* JetBrains Mono telemetry, eyebrows, tags & tabular numerals */
+.verdict-eyebrow,
+.gbh-label,
+.rot-comp-label,
+.rot-mode,
+.rot-timer,
+.strip-label,
+.strip-count,
+.control-group label,
+.rating-label,
+.summary-label,
+.profile-tag,
+.tag-field,
+.tag-compact,
+.home-hero-badge,
+.status-pill,
+.stat-chip,
+.turn-pill,
+.lv11-badge,
+.lv11-chip,
+.bv-badge,
+.tier-pill,
+.cost-chip,
+.home-card-tag,
+.coach-cat,
+.coach-tag,
+.gr3-build-tag,
+.pb-power,
+.slot-number,
+.pick-order-tag,
+.mp-lv {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.stat-tile strong,
+.home-kpi-pill strong,
+.rating-ring-center strong,
+.cmp-big-score,
+.member-rank,
+.member-trophies,
+.snake-step-num,
+.gr3-vote strong,
+.meta-num strong,
+.wp-blue,
+.wp-red,
+.pb-trophies,
+.ma-kpi strong,
+.cvd-g-top strong,
+.training-score-strip strong {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.verdict-eyebrow,
+.gbh-label,
+.rot-comp-label,
+.control-group label {
+  color: var(--mauve);
+  letter-spacing: 0.08em;
+}
+
+/* Home Command Center Hero (Hyprland Split-Pane Feel) */
+.home-cmd-hero {
+  background:
+    radial-gradient(600px 260px at 0% 0%, rgba(203, 166, 247, 0.1), transparent 60%),
+    radial-gradient(500px 260px at 100% 100%, rgba(137, 180, 250, 0.1), transparent 60%),
+    var(--surface);
+  border: 1px solid rgba(180, 190, 254, 0.16);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--hypr-window-shadow);
+}
+
+.home-cmd-card {
+  background: rgba(24, 24, 37, 0.88);
+  border: 1px solid rgba(180, 190, 254, 0.14);
+  border-radius: var(--radius-md);
+  box-shadow: inset 0 1px 0 rgba(205, 214, 244, 0.04);
+}
+
+.home-hero-badge {
+  background: rgba(17, 17, 27, 0.72);
+  border: 1px solid rgba(180, 190, 254, 0.16);
+  color: var(--subtext);
+}
+
+.home-kpi-pill {
+  background: rgba(24, 24, 37, 0.82);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+.home-card-icon {
+  background: rgba(49, 50, 68, 0.55);
+  border: 1px solid rgba(180, 190, 254, 0.14);
+  border-radius: 10px;
+}
+
+.home-card-tag {
+  background: var(--green-soft);
+  color: var(--green);
+  border: 1px solid rgba(166, 227, 161, 0.28);
+}
+.home-card-tag.tag-gold {
+  background: var(--gold-soft);
+  color: var(--gold);
+  border-color: rgba(249, 226, 175, 0.28);
+}
+.home-card-tag.tag-blue {
+  background: var(--blue-soft);
+  color: var(--blue);
+  border-color: rgba(137, 180, 250, 0.28);
+}
+.home-card-tag.tag-purple {
+  background: var(--mauve-soft);
+  color: var(--mauve);
+  border-color: rgba(203, 166, 247, 0.3);
+}
+
+.home-card-link,
+.coach-cta {
+  color: var(--blue);
+}
+.home-card:hover .home-card-link,
+.coach-cta:hover {
+  color: var(--lavender);
+}
+
+/* Drafting Arena — Catppuccin Blue vs Red Tiled Windows */
+.ranked-emblem {
+  background: linear-gradient(135deg, var(--mauve), var(--blue));
+  color: var(--crust);
+  text-shadow: none;
+  box-shadow: 0 4px 14px rgba(137, 180, 250, 0.25);
+}
+
+.team-box.blue-team {
+  background: linear-gradient(180deg, rgba(137, 180, 250, 0.13) 0%, rgba(30, 30, 46, 0.92) 100%);
+  border-color: rgba(137, 180, 250, 0.35);
+  box-shadow: var(--hypr-window-shadow);
+}
+
+.team-box.red-team {
+  background: linear-gradient(180deg, rgba(243, 139, 168, 0.13) 0%, rgba(30, 30, 46, 0.92) 100%);
+  border-color: rgba(243, 139, 168, 0.35);
+  box-shadow: var(--hypr-window-shadow);
+}
+
+.pick-slot {
+  background: rgba(24, 24, 37, 0.78);
+  border-color: var(--border);
+}
+.pick-slot:hover {
+  background: rgba(49, 50, 68, 0.65);
+  border-color: var(--border-strong);
+}
+.pick-slot.active-target {
+  border-color: var(--mauve);
+  box-shadow: 0 0 0 2px rgba(203, 166, 247, 0.28);
+}
+
+.pick-slot img,
+.slot-empty-icon,
+.ban-slot {
+  background: var(--crust);
+}
+
+.snake-step.blue-step {
+  background: rgba(137, 180, 250, 0.14);
+  border-color: rgba(137, 180, 250, 0.26);
+}
+.snake-step.red-step {
+  background: rgba(243, 139, 168, 0.14);
+  border-color: rgba(243, 139, 168, 0.26);
+}
+.snake-step.active-step {
+  border-color: var(--mauve);
+  box-shadow: 0 0 0 2px rgba(203, 166, 247, 0.32);
+}
+
+.turn-pill.blue-pill {
+  background: var(--blue-soft);
+  color: var(--blue);
+  border-color: rgba(137, 180, 250, 0.38);
+}
+.turn-pill.red-pill {
+  background: var(--red-soft);
+  color: var(--red);
+  border-color: rgba(243, 139, 168, 0.38);
+}
+
+.brawler-tile,
+.pb-card {
+  background: var(--mantle);
+  border-color: var(--border);
+}
+.brawler-tile:hover,
+.pb-card:hover {
+  border-color: rgba(180, 190, 254, 0.42);
+  background: rgba(49, 50, 68, 0.55);
+}
+.brawler-tile.tile-lv11,
+.pb-card.tile-lv11 {
+  border-color: rgba(166, 227, 161, 0.35);
+}
+
+.rec-card {
+  background: rgba(24, 24, 37, 0.88);
+  border-color: var(--border);
+}
+.rec-card:hover {
+  border-color: rgba(180, 190, 254, 0.34);
+}
+.rec-reason-v2 {
+  color: var(--subtext);
+  background: rgba(203, 166, 247, 0.08);
+  border: 1px solid rgba(203, 166, 247, 0.22);
+  border-radius: 8px;
+}
+
+/* Dynamic Tabs (Lookup, Training, Coach) */
+.lookup-dyn-tabs {
+  background: rgba(24, 24, 37, 0.86);
+  border: 1px solid var(--border);
+  backdrop-filter: blur(14px);
+}
+.lookup-dyn-tab {
+  color: var(--muted);
+}
+.lookup-dyn-tab:hover {
+  color: var(--text);
+  background: rgba(49, 50, 68, 0.5);
+}
+.lookup-dyn-tab.active {
+  background: linear-gradient(135deg, rgba(203, 166, 247, 0.22), rgba(137, 180, 250, 0.2));
+  border-color: rgba(180, 190, 254, 0.44);
+  color: var(--text);
+}
+
+/* Graphical Vault AI Coach Hub */
+.cvd-gauge-card,
+.coach-prompt-card,
+.ai-coach-card-v2,
+.ai-mb-card,
+.weekly-focus-box {
+  background: rgba(24, 24, 37, 0.88);
+  border-color: var(--border);
+}
+.coach-prompt-card:hover,
+.ai-mb-card:hover {
+  border-color: rgba(203, 166, 247, 0.42);
+  background: rgba(49, 50, 68, 0.55);
+}
+.ai-coach-prose code {
+  font-family: var(--font-mono);
+  background: var(--crust);
+  border: 1px solid var(--border);
+  color: var(--peach);
+  padding: 1px 6px;
+  border-radius: 5px;
+}
+.ai-coach-h {
+  font-family: var(--font-display);
+  color: var(--lavender);
+}
+.coach-steps,
+.ai-coach-prose {
+  color: var(--subtext);
+}
+
+/* Guides V3 — Catppuccin Mocha Surface Alignment */
+.guides-header-v3,
+.guides-brawler-hub-wrap,
+.guides-bar-v3 {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  backdrop-filter: blur(12px);
+  box-shadow: var(--hypr-window-shadow);
+}
+.guides-title-v3 {
+  color: var(--text);
+}
+.gbh-tile {
+  background: rgba(24, 24, 37, 0.85);
+  border-color: var(--border);
+  color: var(--subtext);
+}
+.gbh-tile:hover {
+  border-color: rgba(180, 190, 254, 0.42);
+}
+.gbh-tile.active {
+  border-color: var(--mauve);
+  background: var(--mauve-soft);
+  color: var(--text);
+}
+.gbh-cnt {
+  background: var(--crust);
+  border-color: var(--border-strong);
+  color: var(--gold);
+  font-family: var(--font-mono);
+}
+.guide-row-v3 {
+  background: rgba(24, 24, 37, 0.86);
+  border-color: var(--border);
+}
+.guide-row-v3:hover {
+  background: rgba(30, 30, 46, 0.96);
+  border-color: rgba(180, 190, 254, 0.36);
+}
+.gr3-vote {
+  background: var(--crust);
+  border-color: var(--border);
+  color: var(--subtext);
+}
+.gr3-vote.voted,
+.gr3-vote:hover {
+  border-color: var(--gold);
+  background: var(--gold-soft);
+  color: var(--gold);
+}
+.gr3-portrait {
+  background: var(--crust);
+  border-color: var(--border-strong);
+}
+.gr3-title {
+  color: var(--text);
+}
+.gr3-author-inline {
+  color: var(--lavender);
+}
+.gr3-preview {
+  color: var(--muted);
+}
+
+/* Matches, Profile Viewer, Friends & Modals */
+.match-card {
+  background: var(--surface);
+  border-color: var(--border);
+}
+.match-details {
+  background: rgba(17, 17, 27, 0.78);
+  border-top-color: var(--border);
+}
+.match-team-col {
+  background: rgba(24, 24, 37, 0.85);
+  border-color: var(--border);
+}
+.match-player-btn {
+  background: var(--crust);
+  border-color: var(--border);
+}
+.match-player-btn:hover {
+  border-color: var(--lavender);
+  background: rgba(49, 50, 68, 0.55);
+}
+
+.nav-friends-btn,
+.nav-user-pill {
+  background: rgba(17, 17, 27, 0.65);
+  border: 1px solid rgba(180, 190, 254, 0.14);
+}
+.nav-friends-btn:hover,
+.nav-user-pill:hover {
+  border-color: rgba(203, 166, 247, 0.45);
+  background: rgba(49, 50, 68, 0.65);
+}
+
+.bv-pv-hero,
+.bv-verify-box,
+.bv-user-row {
+  background: rgba(24, 24, 37, 0.88);
+  border-color: var(--border);
+}
+.bv-user-row:hover {
+  border-color: rgba(180, 190, 254, 0.4);
+  background: rgba(49, 50, 68, 0.5);
+}
+.bv-vc-icon {
+  background: var(--crust);
+  border-color: var(--gold);
+}
+
+.bv-badge-red {
+  background: var(--red-soft);
+  border-color: rgba(243, 139, 168, 0.42);
+  color: var(--red);
+}
+.bv-badge-gold {
+  background: var(--gold-soft);
+  border-color: rgba(249, 226, 175, 0.4);
+  color: var(--gold);
+}
+.bv-badge-blue {
+  background: var(--blue-soft);
+  border-color: rgba(137, 180, 250, 0.4);
+  color: var(--blue);
+}
+.bv-badge-green {
+  background: var(--green-soft);
+  border-color: rgba(166, 227, 161, 0.42);
+  color: var(--green);
+}
+
+/* Frosted Hyprland Floating Modals */
+.modal-backdrop {
+  background: rgba(11, 11, 18, 0.74);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+.modal-card,
+.modal-wide,
+.acct-modal-card {
+  background: rgba(30, 30, 46, 0.96);
+  border: 1px solid rgba(180, 190, 254, 0.22);
+  box-shadow: 0 24px 64px rgba(11, 11, 18, 0.75), inset 0 1px 0 rgba(205, 214, 244, 0.07);
+}
+.modal-close {
+  background: rgba(49, 50, 68, 0.65);
+  border-color: var(--border-strong);
+  color: var(--subtext);
+}
+.modal-close:hover {
+  background: rgba(243, 139, 168, 0.2);
+  border-color: rgba(243, 139, 168, 0.5);
+  color: var(--red);
+}
+
+/* Footer */
+.site-footer {
+  border-top: 1px solid var(--border);
+  color: var(--overlay);
+}
+.site-footer a {
+  color: var(--subtext);
+}
+.site-footer a:hover {
+  color: var(--lavender);
 }

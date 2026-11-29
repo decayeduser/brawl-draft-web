@@ -256,42 +256,38 @@ function renderTrainingWorkspace() {
           </button>
         </div>
 
-        ${
-          TR_STATE.weakModes.length
-            ? `<div class="ai-coach-prompts" style="margin-bottom:12px;">${TR_STATE.weakModes
-                .map((m) => `<span class="stat-chip">${BV.esc(BV.formatMode(m.mode))}: ${m.accuracy}% (${m.correct}/${m.total})</span>`)
-                .join("")}</div>`
-            : ""
-        }
+        ${TR_STATE.weakModes.length
+        ? `<div class="ai-coach-prompts" style="margin-bottom:12px;">${TR_STATE.weakModes
+          .map((m) => `<span class="stat-chip">${BV.esc(BV.formatMode(m.mode))}: ${m.accuracy}% (${m.correct}/${m.total})</span>`)
+          .join("")}</div>`
+        : ""
+      }
 
-        ${
-          TR_STATE.sparringNeedsAuth || !BV.getAuthUser()
-            ? BV.renderAiAuthGate(
-                "Sign in for Vault AI Sparring Review",
-                "Sign in with Google to get personalized 1-on-1 feedback on your recent Brawl Stars match losses and Draft Trainer misses."
-              )
-            : TR_STATE.sparringLoading
-            ? `<div class="ai-coach-output"><div class="muted-tag">Analyzing your recent Brawl Stars matches &amp; Draft Trainer log with Vault AI...</div></div>`
-            : TR_STATE.sparringError
-              ? `<div class="ai-coach-output"><div class="muted-tag">${BV.esc(TR_STATE.sparringError)}</div></div>`
-              : TR_STATE.sparringText
-                ? `<div class="ai-coach-output dyn-fade"><div class="ai-coach-prose">${fmtMd(TR_STATE.sparringText)}</div></div>`
-                : `<div class="ai-coach-output"><div class="muted-tag">${
-                    activeTag || TR_STATE.stats.total > 0
-                      ? `Ready to analyze ${activeTag ? `recent matches for <strong>${BV.esc(activeTag)}</strong>` : ""}${activeTag && TR_STATE.stats.total > 0 ? " + " : ""}${TR_STATE.stats.total > 0 ? `<strong>${TR_STATE.stats.total}</strong> Draft Trainer rounds` : ""}. Click <strong>✦ Analyze My Matches &amp; Drills</strong> above!`
-                      : `Save your Brawl Stars <strong>#TAG</strong> (top-right profile) or play a few rounds in <strong>🎯 Draft Trainer</strong>, then click Analyze!`
-                  }</div></div>`
-        }
+        ${TR_STATE.sparringNeedsAuth || !BV.getAuthUser()
+        ? BV.renderAiAuthGate(
+          "Sign in for Vault AI Sparring Review",
+          "Sign in with Google to get personalized 1-on-1 feedback on your recent Brawl Stars match losses and Draft Trainer misses."
+        )
+        : TR_STATE.sparringLoading
+          ? `<div class="ai-coach-output"><div class="muted-tag">Analyzing your recent Brawl Stars matches &amp; Draft Trainer log with Vault AI...</div></div>`
+          : TR_STATE.sparringError
+            ? `<div class="ai-coach-output"><div class="muted-tag">${BV.esc(TR_STATE.sparringError)}</div></div>`
+            : TR_STATE.sparringText
+              ? `<div class="ai-coach-output dyn-fade"><div class="ai-coach-prose">${fmtMd(TR_STATE.sparringText)}</div></div>`
+              : `<div class="ai-coach-output"><div class="muted-tag">${activeTag || TR_STATE.stats.total > 0
+                ? `Ready to analyze ${activeTag ? `recent matches for <strong>${BV.esc(activeTag)}</strong>` : ""}${activeTag && TR_STATE.stats.total > 0 ? " + " : ""}${TR_STATE.stats.total > 0 ? `<strong>${TR_STATE.stats.total}</strong> Draft Trainer rounds` : ""}. Click <strong>✦ Analyze My Matches &amp; Drills</strong> above!`
+                : `Save your Brawl Stars <strong>#TAG</strong> (top-right profile) or play a few rounds in <strong>🎯 Draft Trainer</strong>, then click Analyze!`
+              }</div></div>`
+      }
 
-        ${
-          recentLosses.length
-            ? `
+        ${recentLosses.length
+        ? `
           <div class="rot-comp-label" style="margin:16px 0 8px;">YOUR RECENT LIVE LOSSES (${recentLosses.length})</div>
           <div class="quiz-options-grid">
             ${recentLosses
-              .slice(0, 6)
-              .map(
-                (m) => `
+          .slice(0, 6)
+          .map(
+            (m) => `
                   <div class="quiz-pick-chip" style="justify-content:space-between;">
                     <div>
                       <strong>${BV.esc(m.map || "Map")} (${BV.esc(BV.formatMode(m.mode || ""))})</strong>
@@ -300,22 +296,21 @@ function renderTrainingWorkspace() {
                     <span class="quiz-badge-no">DEFEAT</span>
                   </div>
                 `
-              )
-              .join("")}
+          )
+          .join("")}
           </div>
         `
-            : ""
-        }
+        : ""
+      }
 
-        ${
-          missed.length
-            ? `
+        ${missed.length
+        ? `
           <div class="rot-comp-label" style="margin:16px 0 8px;">DRAFT TRAINER MISSES (${missed.length})</div>
           <div class="quiz-options-grid">
             ${missed
-              .slice(0, 6)
-              .map(
-                (a) => `
+          .slice(0, 6)
+          .map(
+            (a) => `
                   <div class="quiz-pick-chip" style="justify-content:space-between;">
                     <div>
                       <strong>${BV.esc(a.map)} (${BV.esc(BV.formatMode(a.mode))})</strong>
@@ -324,12 +319,12 @@ function renderTrainingWorkspace() {
                     <span class="quiz-badge-no">MISS</span>
                   </div>
                 `
-              )
-              .join("")}
+          )
+          .join("")}
           </div>
         `
-            : ""
-        }
+        : ""
+      }
       </section>
     `;
     document.getElementById("run-sparring-btn")?.addEventListener("click", runSparringReview);

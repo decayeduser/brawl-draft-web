@@ -183,8 +183,8 @@ async function fetchTierList() {
       data.map !== "all"
         ? data.map
         : data.mode !== "all"
-        ? BV.formatMode(data.mode)
-        : "Overall Ranked";
+          ? BV.formatMode(data.mode)
+          : "Overall Ranked";
     document.getElementById("tier-meta-sub").textContent =
       `${scopeLabel} • Based on ${(data.sample_matches || 0).toLocaleString()} live pro matches • Tap any brawler for build & matchups`;
     renderTierRows();
@@ -212,7 +212,7 @@ function refreshTierPlayerLv11() {
       }
       renderTierRows();
     })
-    .catch(() => {});
+    .catch(() => { });
 }
 
 document.addEventListener("DOMContentLoaded", async () => {

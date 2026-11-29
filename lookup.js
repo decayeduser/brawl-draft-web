@@ -2959,44 +2959,44 @@ function downloadPlayerCardPng(p, rating, verdict) {
     ctx.closePath();
   };
 
-  // Dark obsidian background with subtle accent glow
+  // Catppuccin Mocha Hyprland card background
   const bg = ctx.createLinearGradient(0, 0, W, H);
-  bg.addColorStop(0, "#0b0d14");
-  bg.addColorStop(1, "#121624");
+  bg.addColorStop(0, "#11111b");
+  bg.addColorStop(1, "#1e1e2e");
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, W, H);
 
-  const glow = ctx.createRadialGradient(W - 180, 120, 20, W - 180, 120, 320);
-  glow.addColorStop(0, "rgba(255, 201, 40, 0.14)");
-  glow.addColorStop(1, "rgba(255, 201, 40, 0)");
+  const glow = ctx.createRadialGradient(W - 180, 120, 20, W - 180, 120, 340);
+  glow.addColorStop(0, "rgba(203, 166, 247, 0.16)");
+  glow.addColorStop(1, "rgba(203, 166, 247, 0)");
   ctx.fillStyle = glow;
   ctx.fillRect(0, 0, W, H);
 
   // Outer border frame
-  roundRect(22, 22, W - 44, H - 44, 22);
-  ctx.strokeStyle = "rgba(255,255,255,0.12)";
+  roundRect(22, 22, W - 44, H - 44, 18);
+  ctx.strokeStyle = "rgba(180, 190, 254, 0.2)";
   ctx.lineWidth = 2;
   ctx.stroke();
 
   // Brand header
-  ctx.fillStyle = "#ffc928";
-  ctx.font = "800 18px 'Plus Jakarta Sans', system-ui, sans-serif";
-  ctx.fillText("★  BRAWLVAULT  •  PLAYER CARD", 54, 68);
+  ctx.fillStyle = "#cba6f7";
+  ctx.font = "700 16px 'JetBrains Mono', monospace";
+  ctx.fillText("★ BRAWLVAULT // PLAYER CARD", 54, 68);
 
-  ctx.fillStyle = "#7b849b";
-  ctx.font = "600 15px 'Plus Jakarta Sans', system-ui, sans-serif";
+  ctx.fillStyle = "#a6adc8";
+  ctx.font = "600 14px 'JetBrains Mono', monospace";
   ctx.textAlign = "right";
   ctx.fillText("brawlvault.online", W - 54, 68);
   ctx.textAlign = "left";
 
   // Player Name + Tag + Club (clamped with maxWidth so it never collides with Rating Ring)
-  ctx.fillStyle = "#f8fafc";
-  ctx.font = "800 46px 'Plus Jakarta Sans', system-ui, sans-serif";
+  ctx.fillStyle = "#cdd6f4";
+  ctx.font = "700 44px 'Space Grotesk', 'Plus Jakarta Sans', system-ui, sans-serif";
   ctx.fillText(String(p.name || "Player").slice(0, 24), 54, 134, 720);
 
   const clubText = p.club?.name ? `  •  🛡 ${p.club.name}` : "";
-  ctx.fillStyle = "#94a3b8";
-  ctx.font = "700 20px 'Plus Jakarta Sans', system-ui, sans-serif";
+  ctx.fillStyle = "#a6adc8";
+  ctx.font = "600 18px 'JetBrains Mono', monospace";
   ctx.fillText(`${p.tag || ""}${clubText}`, 54, 168, 720);
 
   // Strict Rating Ring on the right
@@ -3005,11 +3005,11 @@ function downloadPlayerCardPng(p, rating, verdict) {
   const radius = 84;
   const score = Number(rating?.score || 0);
   const pct = Math.max(0, Math.min(1, score / 10));
-  const ringColor = score >= 7.8 ? "#2ee59d" : score >= 5.2 ? "#ffc928" : "#ff4d6d";
+  const ringColor = score >= 7.8 ? "#a6e3a1" : score >= 5.2 ? "#f9e2af" : "#f38ba8";
 
   ctx.beginPath();
   ctx.arc(cx, cy, radius, 0, Math.PI * 2);
-  ctx.strokeStyle = "rgba(255,255,255,0.08)";
+  ctx.strokeStyle = "rgba(180, 190, 254, 0.1)";
   ctx.lineWidth = 14;
   ctx.stroke();
 
@@ -3021,14 +3021,14 @@ function downloadPlayerCardPng(p, rating, verdict) {
   ctx.stroke();
 
   ctx.textAlign = "center";
-  ctx.fillStyle = "#f8fafc";
-  ctx.font = "800 42px 'Plus Jakarta Sans', system-ui, sans-serif";
+  ctx.fillStyle = "#cdd6f4";
+  ctx.font = "700 40px 'JetBrains Mono', monospace";
   ctx.fillText(score.toFixed(1), cx, cy + 8);
-  ctx.fillStyle = "#94a3b8";
-  ctx.font = "700 15px 'Plus Jakarta Sans', system-ui, sans-serif";
+  ctx.fillStyle = "#a6adc8";
+  ctx.font = "700 14px 'JetBrains Mono', monospace";
   ctx.fillText("OUT OF 10", cx, cy + 34);
   ctx.fillStyle = ringColor;
-  ctx.font = "800 15px 'Plus Jakarta Sans', system-ui, sans-serif";
+  ctx.font = "700 14px 'JetBrains Mono', monospace";
   ctx.fillText(String(rating?.grade || "").slice(0, 22), cx, cy + 114, 240);
   ctx.textAlign = "left";
 
@@ -3039,12 +3039,12 @@ function downloadPlayerCardPng(p, rating, verdict) {
   const benchK = Math.round(benchTrophies / 1000);
   const diffBench = (p.trophies || 0) - benchTrophies;
   const tiles = [
-    { lbl: "TROPHIES", val: `🏆 ${(p.trophies || 0).toLocaleString()}`, col: "#ffc928" },
-    { lbl: cb?.is_live ? `VS ${benchK}K COMM AVG` : `VS ${benchK}K AVG`, val: `${diffBench >= 0 ? "+" : "-"}${Math.abs(diffBench).toLocaleString()}`, col: diffBench >= 0 ? "#2ee59d" : "#ff4d6d" },
-    { lbl: "3V3 WINS", val: `${(p.victories_3v3 || 0).toLocaleString()} (${rating?.share_3v3_pct ?? 0}%)`, col: "#f8fafc" },
-    { lbl: "LEVEL 11s", val: `${p.power11_count || 0} / ${p.brawlers_owned || 0}`, col: "#2ee59d" },
-    { lbl: `TRACKED WR (${bs.matches_analyzed || 0}G)`, val: bs.win_rate != null ? `${bs.win_rate}%` : "N/A", col: (bs.win_rate ?? 50) >= 55 ? "#2ee59d" : "#ff4d6d" },
-    { lbl: "1,000+ BRAWLERS", val: String(p.max_tier_brawlers || 0), col: "#38bdf8" },
+    { lbl: "TROPHIES", val: `🏆 ${(p.trophies || 0).toLocaleString()}`, col: "#f9e2af" },
+    { lbl: cb?.is_live ? `VS ${benchK}K COMM AVG` : `VS ${benchK}K AVG`, val: `${diffBench >= 0 ? "+" : "-"}${Math.abs(diffBench).toLocaleString()}`, col: diffBench >= 0 ? "#a6e3a1" : "#f38ba8" },
+    { lbl: "3V3 WINS", val: `${(p.victories_3v3 || 0).toLocaleString()} (${rating?.share_3v3_pct ?? 0}%)`, col: "#cdd6f4" },
+    { lbl: "LEVEL 11s", val: `${p.power11_count || 0} / ${p.brawlers_owned || 0}`, col: "#a6e3a1" },
+    { lbl: `TRACKED WR (${bs.matches_analyzed || 0}G)`, val: bs.win_rate != null ? `${bs.win_rate}%` : "N/A", col: (bs.win_rate ?? 50) >= 55 ? "#a6e3a1" : "#f38ba8" },
+    { lbl: "1,000+ BRAWLERS", val: String(p.max_tier_brawlers || 0), col: "#89b4fa" },
   ];
 
   const tileW = 224;
@@ -3055,39 +3055,39 @@ function downloadPlayerCardPng(p, rating, verdict) {
     const row = Math.floor(idx / 3);
     const x = 54 + col * (tileW + gap);
     const y = 204 + row * (tileH + gap);
-    roundRect(x, y, tileW, tileH, 14);
-    ctx.fillStyle = "rgba(255,255,255,0.035)";
+    roundRect(x, y, tileW, tileH, 12);
+    ctx.fillStyle = "rgba(24, 24, 37, 0.9)";
     ctx.fill();
-    ctx.strokeStyle = "rgba(255,255,255,0.08)";
+    ctx.strokeStyle = "rgba(180, 190, 254, 0.14)";
     ctx.lineWidth = 1.5;
     ctx.stroke();
 
-    ctx.fillStyle = "#8a94ad";
-    ctx.font = "700 12px 'Plus Jakarta Sans', system-ui, sans-serif";
+    ctx.fillStyle = "#a6adc8";
+    ctx.font = "700 11px 'JetBrains Mono', monospace";
     ctx.fillText(t.lbl, x + 16, y + 28, tileW - 32);
 
     ctx.fillStyle = t.col;
-    ctx.font = "800 24px 'Plus Jakarta Sans', system-ui, sans-serif";
+    ctx.font = "700 22px 'JetBrains Mono', monospace";
     ctx.fillText(t.val, x + 16, y + 64, tileW - 32);
   });
 
   // Top 3 Mains footer strip
   const top3 = [...(p.brawlers || [])].sort((a, b) => (b.trophies || 0) - (a.trophies || 0)).slice(0, 3);
-  roundRect(54, 424, W - 108, 82, 14);
-  ctx.fillStyle = "rgba(255,255,255,0.03)";
+  roundRect(54, 424, W - 108, 82, 12);
+  ctx.fillStyle = "rgba(24, 24, 37, 0.9)";
   ctx.fill();
-  ctx.strokeStyle = "rgba(255,255,255,0.08)";
+  ctx.strokeStyle = "rgba(180, 190, 254, 0.14)";
   ctx.stroke();
 
-  ctx.fillStyle = "#8a94ad";
-  ctx.font = "800 13px 'Plus Jakarta Sans', system-ui, sans-serif";
+  ctx.fillStyle = "#cba6f7";
+  ctx.font = "700 12px 'JetBrains Mono', monospace";
   ctx.fillText("TOP 3 BRAWLERS", 74, 452);
 
   const mainsLine = top3.length
     ? top3.map((b, i) => `#${i + 1} ${b.name || "Brawler"} (${(b.trophies || 0).toLocaleString()} 🏆 • Lv${b.power || 1})`).join("    •    ")
     : "No brawlers found";
-  ctx.fillStyle = "#f8fafc";
-  ctx.font = "700 19px 'Plus Jakarta Sans', system-ui, sans-serif";
+  ctx.fillStyle = "#cdd6f4";
+  ctx.font = "600 18px 'Plus Jakarta Sans', system-ui, sans-serif";
   ctx.fillText(mainsLine, 74, 486, W - 148);
 
   const link = document.createElement("a");
