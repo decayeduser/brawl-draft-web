@@ -6535,3 +6535,197 @@ html, body {
     justify-content: flex-end;
   }
 }
+
+
+/* ==================== MATTE TOP BAR, GLOBAL SEARCH & PLAYER AUTOCOMPLETE ==================== */
+.site-nav {
+  background: #0e0e12 !important;
+  border: 1px solid rgba(255, 255, 255, 0.09) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.38) !important;
+  gap: 10px;
+}
+
+.nav-search-form {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex: 0 1 176px;
+  min-width: 132px;
+  margin-left: auto;
+}
+
+.nav-search-ico {
+  position: absolute;
+  left: 10px;
+  font-size: 12px;
+  opacity: 0.6;
+  pointer-events: none;
+}
+
+.nav-search-input {
+  width: 100%;
+  background: #09090b;
+  color: var(--text);
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  border-radius: 9px;
+  padding: 6px 10px 6px 30px;
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  outline: none;
+  transition: border-color 0.15s, background 0.15s;
+}
+
+.nav-search-input::placeholder {
+  text-transform: none;
+  color: var(--muted);
+  font-weight: 500;
+}
+
+.nav-search-input:focus {
+  border-color: var(--gold);
+  background: #060608;
+}
+
+.bv-ac-dropdown {
+  position: absolute;
+  z-index: 95;
+  background: #121217;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 12px;
+  padding: 6px;
+  box-shadow: 0 16px 38px rgba(0, 0, 0, 0.65);
+}
+
+.bv-ac-status {
+  padding: 9px 10px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.bv-ac-status.bv-ac-err {
+  color: var(--red);
+}
+
+.bv-ac-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 9px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: #0b0b0f;
+  color: var(--text);
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.14s, background 0.14s;
+}
+
+.bv-ac-item:hover {
+  border-color: rgba(245, 183, 39, 0.55);
+  background: #17171f;
+}
+
+.bv-ac-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 9px;
+  object-fit: cover;
+  border: 1.5px solid rgba(255, 255, 255, 0.16);
+  background: #09090b;
+  flex-shrink: 0;
+}
+
+.bv-ac-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.bv-ac-name-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.bv-ac-name {
+  font-size: 13.5px;
+  font-weight: 800;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.bv-ac-tag {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--muted);
+}
+
+.bv-ac-meta {
+  margin-top: 2px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.bv-ac-enter {
+  font-size: 10.5px;
+  font-weight: 800;
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: rgba(245, 183, 39, 0.14);
+  border: 1px solid rgba(245, 183, 39, 0.35);
+  color: var(--gold);
+  flex-shrink: 0;
+}
+
+/* Profile Icon in Lookup, 1v1 Battle & Coach Headers */
+.profile-ident-row {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  min-width: 0;
+}
+
+.profile-icon-lg {
+  width: 58px;
+  height: 58px;
+  border-radius: 13px;
+  object-fit: cover;
+  border: 2px solid rgba(245, 183, 39, 0.55);
+  background: #09090b;
+  flex-shrink: 0;
+}
+
+.cmp-player-icon {
+  width: 52px;
+  height: 52px;
+  border-radius: 12px;
+  object-fit: cover;
+  border: 2px solid rgba(255, 255, 255, 0.16);
+  background: #09090b;
+  margin-bottom: 6px;
+}
+
+@media (max-width: 920px) {
+  .nav-search-form {
+    order: 4;
+    flex: 1 1 100%;
+    max-width: 100%;
+    margin-left: 0;
+  }
+  .nav-search-input {
+    font-size: 16px !important;
+    padding: 8px 12px 8px 32px;
+  }
+}

@@ -308,6 +308,199 @@ window.BV = (() => {
     { href: "/lookup/", label: "Player/Clan Lookup" },
   ];
 
+  function resolveProfileIconUrl(iconId) {
+    const id = Number(iconId) || 28000000;
+    return `https://cdn.brawlify.com/profile-icons/regular/${id}.png`;
+  }
+
+  function safeHexColor(hex) {
+    const s = String(hex || "").trim();
+    return /^#[0-9a-fA-F]{6}$/.test(s) ? s : "#f8fafc";
+  }
+
+  function attachPlayerTagAutocomplete(inputEl, opts = {}) {
+    if (!inputEl || inputEl.dataset.bvAcAttached === "1") return;
+    inputEl.dataset.bvAcAttached = "1";
+
+    const isEnabled = typeof opts.isEnabled === "function" ? opts.isEnabled : () => true;
+    const onConfirm = typeof opts.onConfirm === "function" ? opts.onConfirm : () => {};
+
+    const host = inputEl.parentElement;
+    if (host && getComputedStyle(host).position === "static") {
+      host.style.position = "relative";
+    }
+
+    const menu = document.createElement("div");
+    menu.className = "bv-ac-dropdown hidden";
+    menu.setAttribute("role", "listbox");
+    (host || document.body).appendChild(menu);
+
+    let timer = null;
+    let reqSeq = 0;
+    let lastMatch = null;
+
+    function positionMenu() {
+      if (!host) return;
+      menu.style.top = `${inputEl.offsetTop + inputEl.offsetHeight + 6}px`;
+      const availRight = host.clientWidth - inputEl.offsetLeft;
+      const desiredW = Math.max(inputEl.offsetWidth, 270);
+      if (availRight >= desiredW) {
+        menu.style.left = `${inputEl.offsetLeft}px`;
+        menu.style.right = "auto";
+        menu.style.width = `${desiredW}px`;
+      } else {
+        menu.style.left = "auto";
+        menu.style.right = "0px";
+        menu.style.width = `${Math.min(desiredW, Math.max(host.clientWidth, 260))}px`;
+      }
+    }
+
+    function hideMenu() {
+      menu.classList.add("hidden");
+    }
+
+    function showHtml(html) {
+      positionMenu();
+      menu.innerHTML = html;
+      menu.classList.remove("hidden");
+    }
+
+    async function fetchPreview(norm) {
+      const mySeq = ++reqSeq;
+      showHtml(`<div class="bv-ac-status">Searching ${esc(norm)}...</div>`);
+      try {
+        const data = await apiFetch(`/api/v1/player/${encodeURIComponent(tagForUrl(norm))}/preview`);
+        if (mySeq !== reqSeq) return;
+        lastMatch = data;
+        const iconUrl = resolveProfileIconUrl(data.icon_id);
+        const nameCol = safeHexColor(data.name_color);
+        const metaParts = [`🏆 ${(data.trophies || 0).toLocaleString()}`];
+        if (typeof data.power11_count === "number") metaParts.push(`LV11: ${data.power11_count}`);
+        if (data.club_name) metaParts.push(`🛡 ${esc(data.club_name)}`);
+        showHtml(`
+          <button type="button" class="bv-ac-item" data-ac-tag="${esc(data.tag)}">
+            <img src="${iconUrl}" alt="" class="bv-ac-icon" onerror="this.onerror=null;this.style.display='none'" />
+            <div class="bv-ac-info">
+              <div class="bv-ac-name-row">
+                <strong class="bv-ac-name" style="color:${nameCol};">${esc(data.name)}</strong>
+                <span class="bv-ac-tag">${esc(data.tag)}</span>
+              </div>
+              <div class="bv-ac-meta">${metaParts.join(" • ")}</div>
+            </div>
+            <span class="bv-ac-enter">↵ Open</span>
+          </button>
+        `);
+        menu.querySelector(".bv-ac-item")?.addEventListener("mousedown", (e) => {
+          e.preventDefault();
+          inputEl.value = data.tag;
+          hideMenu();
+          onConfirm(data.tag, data);
+        });
+      } catch (err) {
+        if (mySeq !== reqSeq) return;
+        lastMatch = null;
+        showHtml(`<div class="bv-ac-status bv-ac-err">${esc(err.status === 404 ? `No player found for ${norm}` : err.message || "Lookup failed")}</div>`);
+      }
+    }
+
+    inputEl.addEventListener("input", () => {
+      clearTimeout(timer);
+      lastMatch = null;
+      if (!isEnabled()) {
+        hideMenu();
+        return;
+      }
+      const norm = normalizeTag(inputEl.value);
+      if (!norm || norm.length < 4) {
+        reqSeq += 1;
+        hideMenu();
+        return;
+      }
+      timer = setTimeout(() => fetchPreview(norm), 380);
+    });
+
+    inputEl.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") {
+        hideMenu();
+        return;
+      }
+      if (e.key === "Enter" && isEnabled()) {
+        const norm = normalizeTag(inputEl.value);
+        if (norm && norm.length >= 4) {
+          e.preventDefault();
+          clearTimeout(timer);
+          const confirmedTag = lastMatch && normalizeTag(lastMatch.tag) === norm ? lastMatch.tag : norm;
+          hideMenu();
+          onConfirm(confirmedTag, lastMatch);
+        }
+      }
+    });
+
+    inputEl.addEventListener("focus", () => {
+      if (lastMatch && isEnabled() && normalizeTag(inputEl.value) === normalizeTag(lastMatch.tag)) {
+        positionMenu();
+        menu.classList.remove("hidden");
+      }
+    });
+
+    document.addEventListener("click", (e) => {
+      if (e.target !== inputEl && !menu.contains(e.target)) {
+        hideMenu();
+      }
+    });
+  }
+
+  function renderGlobalNavSearch() {
+    const nav = document.querySelector(".site-nav");
+    if (!nav || document.getElementById("bv-nav-search-form")) return;
+
+    const form = document.createElement("form");
+    form.id = "bv-nav-search-form";
+    form.className = "nav-search-form";
+    form.setAttribute("role", "search");
+    form.innerHTML = `
+      <span class="nav-search-ico" aria-hidden="true">🔍</span>
+      <input
+        type="text"
+        id="bv-nav-search-input"
+        class="nav-search-input"
+        placeholder="Search #TAG..."
+        autocomplete="off"
+        autocapitalize="characters"
+        spellcheck="false"
+        aria-label="Search Brawl Stars player tag"
+      />
+    `;
+
+    const authSlot = document.getElementById("bv-nav-auth");
+    if (authSlot) {
+      nav.insertBefore(form, authSlot);
+    } else {
+      nav.appendChild(form);
+    }
+
+    const input = form.querySelector("#bv-nav-search-input");
+    const openPlayerTag = (tag) => {
+      const norm = normalizeTag(tag);
+      if (!norm || norm.length < 4) return;
+      if (typeof window.__bvLookupPlayer === "function") {
+        window.__bvLookupPlayer(norm);
+        input.blur();
+      } else {
+        window.location.href = `/lookup/?player=${encodeURIComponent(norm)}`;
+      }
+    };
+
+    form.addEventListener("submit", (e) => {
+      e.preventDefault();
+      openPlayerTag(input.value);
+    });
+
+    attachPlayerTagAutocomplete(input, {
+      onConfirm: (tag) => openPlayerTag(tag),
+    });
+  }
+
   function syncGlobalNavLinks() {
     const wrap = document.querySelector(".site-nav .nav-links");
     if (!wrap) return;
@@ -1002,11 +1195,13 @@ window.BV = (() => {
     document.addEventListener("DOMContentLoaded", () => {
       syncGlobalNavLinks();
       renderGlobalNavAuth();
+      renderGlobalNavSearch();
       centerActiveNavLinkOnMobile();
     });
   } else {
     syncGlobalNavLinks();
     renderGlobalNavAuth();
+    renderGlobalNavSearch();
     centerActiveNavLinkOnMobile();
   }
 
@@ -1145,7 +1340,9 @@ window.BV = (() => {
     getCachedProfile,
     setCachedProfile,
     resolvePortraitUrl,
+    resolveProfileIconUrl,
     resolveMapUrl,
+    attachPlayerTagAutocomplete,
     formatMode,
     esc,
   };

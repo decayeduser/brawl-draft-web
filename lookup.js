@@ -1919,6 +1919,7 @@ function renderCompareResult(p1, p2) {
       <div class="compare-players-row">
         <button type="button" class="cmp-player-card ${winner.side === 1 ? "cmp-winner" : ""}" data-inspect-tag="${BV.esc(p1.tag)}">
           ${winner.side === 1 ? '<span class="cmp-crown">👑 WINNER</span>' : isTie ? '<span class="cmp-crown">🤝 TIE</span>' : ""}
+          <img src="${BV.resolveProfileIconUrl(p1.icon_id)}" alt="" class="cmp-player-icon" onerror="this.onerror=null;this.style.display='none'" />
           <h3 class="brawl-title">${BV.esc(p1.name)}</h3>
           <div class="profile-tag">${BV.esc(p1.tag)}</div>
           <div class="cmp-big-score">${r1.score.toFixed(1)}<small>/10</small></div>
@@ -1933,6 +1934,7 @@ function renderCompareResult(p1, p2) {
 
         <button type="button" class="cmp-player-card ${winner.side === 2 ? "cmp-winner" : ""}" data-inspect-tag="${BV.esc(p2.tag)}">
           ${winner.side === 2 ? '<span class="cmp-crown">👑 WINNER</span>' : isTie ? '<span class="cmp-crown">🤝 TIE</span>' : ""}
+          <img src="${BV.resolveProfileIconUrl(p2.icon_id)}" alt="" class="cmp-player-icon" onerror="this.onerror=null;this.style.display='none'" />
           <h3 class="brawl-title">${BV.esc(p2.name)}</h3>
           <div class="profile-tag">${BV.esc(p2.tag)}</div>
           <div class="cmp-big-score">${r2.score.toFixed(1)}<small>/10</small></div>
@@ -2447,16 +2449,19 @@ function renderPlayerProfile(p) {
     <div class="profile-hero dyn-fade">
       <div class="profile-main">
         <div class="profile-top-row">
-          <div>
-            <h2 class="brawl-title profile-name">${BV.esc(p.name)}</h2>
-            <div class="profile-tag-row">
-              <span class="profile-tag">${BV.esc(p.tag)}</span>
-              ${clubHtml}
+          <div class="profile-ident-row">
+            <img src="${BV.resolveProfileIconUrl(p.icon_id)}" alt="${BV.esc(p.name)}" class="profile-icon-lg" onerror="this.onerror=null;this.style.display='none'" />
+            <div>
+              <h2 class="brawl-title profile-name">${BV.esc(p.name)}</h2>
+              <div class="profile-tag-row">
+                <span class="profile-tag">${BV.esc(p.tag)}</span>
+                ${clubHtml}
+              </div>
             </div>
           </div>
           <div class="profile-actions">
             ${battleMeBtn}
-            <button type="button" id="download-card-btn" class="btn btn-ghost btn-sm" title="Download PNG Profile Card for Discord/TikTok">⬇ Card PNG</button>
+            <button type="button" id="download-card-btn" class="btn btn-ghost btn-sm" title="Download PNG Battle Card for Discord/TikTok">⬇ Card PNG</button>
             <a href="/training/?player=${encodeURIComponent(p.tag)}" class="btn btn-gold btn-sm" style="text-decoration:none;">✦ Personal Training &amp; AI Coach →</a>
             <button type="button" id="save-my-tag-btn" class="btn ${isSaved ? "btn-blue" : "btn-ghost"} btn-sm">
               ${isSaved ? "✓ Saved ID" : "★ Save ID"}
@@ -2502,7 +2507,7 @@ function renderPlayerProfile(p) {
 
   const dlCardBtn = document.getElementById("download-card-btn");
   if (dlCardBtn) {
-    dlCardBtn.addEventListener("click", () => downloadPlayerCardPng(p, rating, verdict));
+    dlCardBtn.addEventListener("click", () => downloadPlayerCardPng(p, rating, verdict, dlCardBtn));
   }
 
   const battleBtn = document.getElementById("battle-vs-me-btn");
@@ -2899,6 +2904,38 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   });
 
+  const tagInp1 = document.getElementById("lookup-tag-input");
+  const tagInp2 = document.getElementById("lookup-tag-input-2");
+
+  // Allow the global top-bar search to load directly into Lookup without page reload
+  window.__bvLookupPlayer = (tag) => {
+    setLookupType("player");
+    if (tagInp1) tagInp1.value = tag;
+    runLookup("player", tag);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
+  if (typeof BV.attachPlayerTagAutocomplete === "function") {
+    BV.attachPlayerTagAutocomplete(tagInp1, {
+      isEnabled: () => LOOKUP_STATE.type === "player" || LOOKUP_STATE.type === "compare",
+      onConfirm: (tag) => {
+        if (LOOKUP_STATE.type === "compare") {
+          const t2 = tagInp2?.value?.trim() || "";
+          if (t2.length >= 4) runCompare(tag, t2);
+          else tagInp2?.focus();
+        } else {
+          runLookup("player", tag);
+        }
+      },
+    });
+    BV.attachPlayerTagAutocomplete(tagInp2, {
+      isEnabled: () => LOOKUP_STATE.type === "compare",
+      onConfirm: (tag) => {
+        runCompare(tagInp1?.value || "", tag);
+      },
+    });
+  }
+
   const params = new URLSearchParams(window.location.search);
   const qClub = params.get("club");
   const qPlayer = params.get("player");
@@ -2939,160 +2976,306 @@ document.addEventListener("DOMContentLoaded", () => {
 });
 
 
-// ==================== DOWNLOADABLE PLAYER PROFILE CARD (PNG) ====================
-function downloadPlayerCardPng(p, rating, verdict) {
-  const W = 1080;
-  const H = 560;
-  const canvas = document.createElement("canvas");
-  canvas.width = W;
-  canvas.height = H;
-  const ctx = canvas.getContext("2d");
-  if (!ctx) return;
+// ==================== DOWNLOADABLE PLAYER BATTLE CARD (PNG) ====================
+function loadCanvasImage(url, timeoutMs = 4000) {
+  return new Promise((resolve) => {
+    if (!url) {
+      resolve(null);
+      return;
+    }
+    const img = new Image();
+    img.crossOrigin = "anonymous";
+    let settled = false;
+    const done = (val) => {
+      if (settled) return;
+      settled = true;
+      resolve(val);
+    };
+    const timer = setTimeout(() => done(null), timeoutMs);
+    img.onload = () => {
+      clearTimeout(timer);
+      done(img);
+    };
+    img.onerror = () => {
+      clearTimeout(timer);
+      done(null);
+    };
+    img.src = url;
+  });
+}
 
-  const roundRect = (x, y, w, h, r) => {
+async function downloadPlayerCardPng(p, rating, verdict, btnEl) {
+  const prevLabel = btnEl ? btnEl.textContent : "";
+  if (btnEl) {
+    btnEl.disabled = true;
+    btnEl.textContent = "⏳ Rendering...";
+  }
+  try {
+    const W = 1080;
+    const H = 560;
+    const canvas = document.createElement("canvas");
+    canvas.width = W;
+    canvas.height = H;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+
+    const top3 = [...(p.brawlers || [])].sort((a, b) => (b.trophies || 0) - (a.trophies || 0)).slice(0, 3);
+    const favBrawler = top3[0] || null;
+    const iconId = Number(p.icon_id) || 28000000;
+    const iconProxyUrl = `${BV.CLEAN_BASE_URL}/api/v1/icon/${iconId}.png`;
+    const brawlerLocalUrl = favBrawler?.id ? `/assets/brawlers/${favBrawler.id}.png` : "";
+
+    const [profileIconImg, favBrawlerImg] = await Promise.all([
+      loadCanvasImage(iconProxyUrl),
+      loadCanvasImage(brawlerLocalUrl),
+    ]);
+
+    const roundRect = (x, y, w, h, r) => {
+      ctx.beginPath();
+      ctx.moveTo(x + r, y);
+      ctx.arcTo(x + w, y, x + w, y + h, r);
+      ctx.arcTo(x + w, y + h, x, y + h, r);
+      ctx.arcTo(x, y + h, x, y, r);
+      ctx.arcTo(x, y, x + w, y, r);
+      ctx.closePath();
+    };
+
+    const drawClippedImage = (img, x, y, w, h, r) => {
+      ctx.save();
+      roundRect(x, y, w, h, r);
+      ctx.clip();
+      const scale = Math.max(w / img.width, h / img.height);
+      const dw = img.width * scale;
+      const dh = img.height * scale;
+      ctx.drawImage(img, x + (w - dw) / 2, y + (h - dh) / 2, dw, dh);
+      ctx.restore();
+    };
+
+    // Dark matte obsidian background
+    const bg = ctx.createLinearGradient(0, 0, W, H);
+    bg.addColorStop(0, "#09090d");
+    bg.addColorStop(1, "#12131c");
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, W, H);
+
+    const glow = ctx.createRadialGradient(W - 180, 120, 20, W - 180, 120, 320);
+    glow.addColorStop(0, "rgba(255, 201, 40, 0.13)");
+    glow.addColorStop(1, "rgba(255, 201, 40, 0)");
+    ctx.fillStyle = glow;
+    ctx.fillRect(0, 0, W, H);
+
+    // Outer border frame
+    roundRect(22, 22, W - 44, H - 44, 22);
+    ctx.strokeStyle = "rgba(255,255,255,0.12)";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // Brand header
+    ctx.fillStyle = "#ffc928";
+    ctx.font = "800 17px 'Plus Jakarta Sans', system-ui, sans-serif";
+    ctx.fillText("★  BRAWLVAULT  •  BATTLE CARD", 54, 62);
+
+    ctx.fillStyle = "#7b849b";
+    ctx.font = "600 15px 'Plus Jakarta Sans', system-ui, sans-serif";
+    ctx.textAlign = "right";
+    ctx.fillText("brawlvault.online", W - 54, 62);
+    ctx.textAlign = "left";
+
+    // ==================== BRAWL STARS BATTLE CARD BANNER ====================
+    const bcX = 54;
+    const bcY = 82;
+    const bcW = 704;
+    const bcH = 108;
+
+    roundRect(bcX, bcY, bcW, bcH, 16);
+    const bcGrad = ctx.createLinearGradient(bcX, bcY, bcX + bcW, bcY + bcH);
+    bcGrad.addColorStop(0, "#171b2d");
+    bcGrad.addColorStop(0.55, "#111422");
+    bcGrad.addColorStop(1, "#1e1a14");
+    ctx.fillStyle = bcGrad;
+    ctx.fill();
+
+    // Diagonal Brawl Stars Battle Card accent slash
+    ctx.save();
+    roundRect(bcX, bcY, bcW, bcH, 16);
+    ctx.clip();
+    ctx.fillStyle = "rgba(255, 201, 40, 0.08)";
     ctx.beginPath();
-    ctx.moveTo(x + r, y);
-    ctx.arcTo(x + w, y, x + w, y + h, r);
-    ctx.arcTo(x + w, y + h, x, y + h, r);
-    ctx.arcTo(x, y + h, x, y, r);
-    ctx.arcTo(x, y, x + w, y, r);
+    ctx.moveTo(bcX + bcW - 150, bcY);
+    ctx.lineTo(bcX + bcW, bcY);
+    ctx.lineTo(bcX + bcW, bcY + bcH);
+    ctx.lineTo(bcX + bcW - 210, bcY + bcH);
     ctx.closePath();
-  };
+    ctx.fill();
+    ctx.restore();
 
-  // Dark obsidian background with subtle accent glow
-  const bg = ctx.createLinearGradient(0, 0, W, H);
-  bg.addColorStop(0, "#0b0d14");
-  bg.addColorStop(1, "#121624");
-  ctx.fillStyle = bg;
-  ctx.fillRect(0, 0, W, H);
+    roundRect(bcX, bcY, bcW, bcH, 16);
+    ctx.strokeStyle = "rgba(255, 201, 40, 0.42)";
+    ctx.lineWidth = 2;
+    ctx.stroke();
 
-  const glow = ctx.createRadialGradient(W - 180, 120, 20, W - 180, 120, 320);
-  glow.addColorStop(0, "rgba(255, 201, 40, 0.14)");
-  glow.addColorStop(1, "rgba(255, 201, 40, 0)");
-  ctx.fillStyle = glow;
-  ctx.fillRect(0, 0, W, H);
+    // Battle Card Slot 1: Player Profile Icon
+    const iconX = bcX + 16;
+    const iconY = bcY + 15;
+    const iconSz = 78;
+    roundRect(iconX, iconY, iconSz, iconSz, 14);
+    ctx.fillStyle = "#0b0d14";
+    ctx.fill();
+    if (profileIconImg) {
+      drawClippedImage(profileIconImg, iconX, iconY, iconSz, iconSz, 14);
+    } else {
+      ctx.fillStyle = "#ffc928";
+      ctx.font = "800 32px 'Plus Jakarta Sans', system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("★", iconX + iconSz / 2, iconY + 50);
+      ctx.textAlign = "left";
+    }
+    roundRect(iconX, iconY, iconSz, iconSz, 14);
+    ctx.strokeStyle = "#ffc928";
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
 
-  // Outer border frame
-  roundRect(22, 22, W - 44, H - 44, 22);
-  ctx.strokeStyle = "rgba(255,255,255,0.12)";
-  ctx.lineWidth = 2;
-  ctx.stroke();
+    // Battle Card Slot 2: Favorite / #1 Top Brawler Portrait
+    let textStartX = iconX + iconSz + 18;
+    if (favBrawlerImg) {
+      const bX = iconX + iconSz + 12;
+      const bY = bcY + 15;
+      const bSz = 78;
+      roundRect(bX, bY, bSz, bSz, 14);
+      ctx.fillStyle = "#0b0d14";
+      ctx.fill();
+      drawClippedImage(favBrawlerImg, bX, bY, bSz, bSz, 14);
+      roundRect(bX, bY, bSz, bSz, 14);
+      ctx.strokeStyle = "rgba(56, 189, 248, 0.7)";
+      ctx.lineWidth = 2;
+      ctx.stroke();
 
-  // Brand header
-  ctx.fillStyle = "#ffc928";
-  ctx.font = "800 18px 'Plus Jakarta Sans', system-ui, sans-serif";
-  ctx.fillText("★  BRAWLVAULT  •  PLAYER CARD", 54, 68);
+      // Tiny LV pill at bottom of main brawler icon
+      roundRect(bX + 10, bY + bSz - 19, bSz - 20, 17, 6);
+      ctx.fillStyle = "rgba(9, 11, 20, 0.88)";
+      ctx.fill();
+      ctx.fillStyle = "#2ee59d";
+      ctx.font = "800 10px 'Plus Jakarta Sans', system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(`MAIN • LV${favBrawler.power || 11}`, bX + bSz / 2, bY + bSz - 7);
+      ctx.textAlign = "left";
+      textStartX = bX + bSz + 18;
+    }
 
-  ctx.fillStyle = "#7b849b";
-  ctx.font = "600 15px 'Plus Jakarta Sans', system-ui, sans-serif";
-  ctx.textAlign = "right";
-  ctx.fillText("brawlvault.online", W - 54, 68);
-  ctx.textAlign = "left";
+    // Player Name (in their real Brawl Stars in-game name color!) + Tag + Club + Exp
+    const rawColor = String(p.name_color || "").trim();
+    const safeNameColor = /^#[0-9a-fA-F]{6}$/.test(rawColor) ? rawColor : "#f8fafc";
+    const textMaxW = bcX + bcW - textStartX - 18;
 
-  // Player Name + Tag + Club (clamped with maxWidth so it never collides with Rating Ring)
-  ctx.fillStyle = "#f8fafc";
-  ctx.font = "800 46px 'Plus Jakarta Sans', system-ui, sans-serif";
-  ctx.fillText(String(p.name || "Player").slice(0, 24), 54, 134, 720);
+    ctx.fillStyle = safeNameColor;
+    ctx.font = "800 34px 'Plus Jakarta Sans', system-ui, sans-serif";
+    ctx.fillText(String(p.name || "Player").slice(0, 22), textStartX, bcY + 50, textMaxW);
 
-  const clubText = p.club?.name ? `  •  🛡 ${p.club.name}` : "";
-  ctx.fillStyle = "#94a3b8";
-  ctx.font = "700 20px 'Plus Jakarta Sans', system-ui, sans-serif";
-  ctx.fillText(`${p.tag || ""}${clubText}`, 54, 168, 720);
+    const clubText = p.club?.name ? `  •  🛡 ${p.club.name}` : "";
+    const expText = p.exp_level ? `  •  XP ${p.exp_level}` : "";
+    ctx.fillStyle = "#94a3b8";
+    ctx.font = "700 16px 'Plus Jakarta Sans', system-ui, sans-serif";
+    ctx.fillText(`${p.tag || ""}${clubText}${expText}`, textStartX, bcY + 80, textMaxW);
 
-  // Strict Rating Ring on the right
-  const cx = W - 180;
-  const cy = 195;
-  const radius = 84;
-  const score = Number(rating?.score || 0);
-  const pct = Math.max(0, Math.min(1, score / 10));
-  const ringColor = score >= 7.8 ? "#2ee59d" : score >= 5.2 ? "#ffc928" : "#ff4d6d";
+    // Strict Rating Ring on the right
+    const cx = W - 180;
+    const cy = 195;
+    const radius = 84;
+    const score = Number(rating?.score || 0);
+    const pct = Math.max(0, Math.min(1, score / 10));
+    const ringColor = score >= 7.8 ? "#2ee59d" : score >= 5.2 ? "#ffc928" : "#ff4d6d";
 
-  ctx.beginPath();
-  ctx.arc(cx, cy, radius, 0, Math.PI * 2);
-  ctx.strokeStyle = "rgba(255,255,255,0.08)";
-  ctx.lineWidth = 14;
-  ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+    ctx.strokeStyle = "rgba(255,255,255,0.08)";
+    ctx.lineWidth = 14;
+    ctx.stroke();
 
-  ctx.beginPath();
-  ctx.arc(cx, cy, radius, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * pct);
-  ctx.strokeStyle = ringColor;
-  ctx.lineWidth = 14;
-  ctx.lineCap = "round";
-  ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(cx, cy, radius, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * pct);
+    ctx.strokeStyle = ringColor;
+    ctx.lineWidth = 14;
+    ctx.lineCap = "round";
+    ctx.stroke();
 
-  ctx.textAlign = "center";
-  ctx.fillStyle = "#f8fafc";
-  ctx.font = "800 42px 'Plus Jakarta Sans', system-ui, sans-serif";
-  ctx.fillText(score.toFixed(1), cx, cy + 8);
-  ctx.fillStyle = "#94a3b8";
-  ctx.font = "700 15px 'Plus Jakarta Sans', system-ui, sans-serif";
-  ctx.fillText("OUT OF 10", cx, cy + 34);
-  ctx.fillStyle = ringColor;
-  ctx.font = "800 15px 'Plus Jakarta Sans', system-ui, sans-serif";
-  ctx.fillText(String(rating?.grade || "").slice(0, 22), cx, cy + 114, 240);
-  ctx.textAlign = "left";
+    ctx.textAlign = "center";
+    ctx.fillStyle = "#f8fafc";
+    ctx.font = "800 42px 'Plus Jakarta Sans', system-ui, sans-serif";
+    ctx.fillText(score.toFixed(1), cx, cy + 8);
+    ctx.fillStyle = "#94a3b8";
+    ctx.font = "700 15px 'Plus Jakarta Sans', system-ui, sans-serif";
+    ctx.fillText("OUT OF 10", cx, cy + 34);
+    ctx.fillStyle = ringColor;
+    ctx.font = "800 15px 'Plus Jakarta Sans', system-ui, sans-serif";
+    ctx.fillText(String(rating?.grade || "").slice(0, 22), cx, cy + 114, 240);
+    ctx.textAlign = "left";
 
-  // 6 KPI tiles
-  const bs = p.battle_stats || {};
-  const cb = p.community_benchmark;
-  const benchTrophies = cb?.median_trophies || DEFAULT_BENCHMARK_TROPHIES;
-  const benchK = Math.round(benchTrophies / 1000);
-  const diffBench = (p.trophies || 0) - benchTrophies;
-  const tiles = [
-    { lbl: "TROPHIES", val: `🏆 ${(p.trophies || 0).toLocaleString()}`, col: "#ffc928" },
-    { lbl: cb?.is_live ? `VS ${benchK}K COMM AVG` : `VS ${benchK}K AVG`, val: `${diffBench >= 0 ? "+" : "-"}${Math.abs(diffBench).toLocaleString()}`, col: diffBench >= 0 ? "#2ee59d" : "#ff4d6d" },
-    { lbl: "3V3 WINS", val: `${(p.victories_3v3 || 0).toLocaleString()} (${rating?.share_3v3_pct ?? 0}%)`, col: "#f8fafc" },
-    { lbl: "LEVEL 11s", val: `${p.power11_count || 0} / ${p.brawlers_owned || 0}`, col: "#2ee59d" },
-    { lbl: `TRACKED WR (${bs.matches_analyzed || 0}G)`, val: bs.win_rate != null ? `${bs.win_rate}%` : "N/A", col: (bs.win_rate ?? 50) >= 55 ? "#2ee59d" : "#ff4d6d" },
-    { lbl: "1,000+ BRAWLERS", val: String(p.max_tier_brawlers || 0), col: "#38bdf8" },
-  ];
+    // 6 KPI tiles
+    const bs = p.battle_stats || {};
+    const cb = p.community_benchmark;
+    const benchTrophies = cb?.median_trophies || DEFAULT_BENCHMARK_TROPHIES;
+    const benchK = Math.round(benchTrophies / 1000);
+    const diffBench = (p.trophies || 0) - benchTrophies;
+    const tiles = [
+      { lbl: "TROPHIES", val: `🏆 ${(p.trophies || 0).toLocaleString()}`, col: "#ffc928" },
+      { lbl: cb?.is_live ? `VS ${benchK}K COMM AVG` : `VS ${benchK}K AVG`, val: `${diffBench >= 0 ? "+" : "-"}${Math.abs(diffBench).toLocaleString()}`, col: diffBench >= 0 ? "#2ee59d" : "#ff4d6d" },
+      { lbl: "3V3 WINS", val: `${(p.victories_3v3 || 0).toLocaleString()} (${rating?.share_3v3_pct ?? 0}%)`, col: "#f8fafc" },
+      { lbl: "LEVEL 11s", val: `${p.power11_count || 0} / ${p.brawlers_owned || 0}`, col: "#2ee59d" },
+      { lbl: `TRACKED WR (${bs.matches_analyzed || 0}G)`, val: bs.win_rate != null ? `${bs.win_rate}%` : "N/A", col: (bs.win_rate ?? 50) >= 55 ? "#2ee59d" : "#ff4d6d" },
+      { lbl: "1,000+ BRAWLERS", val: String(p.max_tier_brawlers || 0), col: "#38bdf8" },
+    ];
 
-  const tileW = 224;
-  const tileH = 88;
-  const gap = 16;
-  tiles.forEach((t, idx) => {
-    const col = idx % 3;
-    const row = Math.floor(idx / 3);
-    const x = 54 + col * (tileW + gap);
-    const y = 204 + row * (tileH + gap);
-    roundRect(x, y, tileW, tileH, 14);
-    ctx.fillStyle = "rgba(255,255,255,0.035)";
+    const tileW = 224;
+    const tileH = 88;
+    const gap = 16;
+    tiles.forEach((t, idx) => {
+      const col = idx % 3;
+      const row = Math.floor(idx / 3);
+      const x = 54 + col * (tileW + gap);
+      const y = 208 + row * (tileH + gap);
+      roundRect(x, y, tileW, tileH, 14);
+      ctx.fillStyle = "rgba(255,255,255,0.035)";
+      ctx.fill();
+      ctx.strokeStyle = "rgba(255,255,255,0.08)";
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+
+      ctx.fillStyle = "#8a94ad";
+      ctx.font = "700 12px 'Plus Jakarta Sans', system-ui, sans-serif";
+      ctx.fillText(t.lbl, x + 16, y + 28, tileW - 32);
+
+      ctx.fillStyle = t.col;
+      ctx.font = "800 24px 'Plus Jakarta Sans', system-ui, sans-serif";
+      ctx.fillText(t.val, x + 16, y + 64, tileW - 32);
+    });
+
+    // Top 3 Mains footer strip
+    roundRect(54, 428, W - 108, 80, 14);
+    ctx.fillStyle = "rgba(255,255,255,0.03)";
     ctx.fill();
     ctx.strokeStyle = "rgba(255,255,255,0.08)";
-    ctx.lineWidth = 1.5;
     ctx.stroke();
 
     ctx.fillStyle = "#8a94ad";
-    ctx.font = "700 12px 'Plus Jakarta Sans', system-ui, sans-serif";
-    ctx.fillText(t.lbl, x + 16, y + 28, tileW - 32);
+    ctx.font = "800 13px 'Plus Jakarta Sans', system-ui, sans-serif";
+    ctx.fillText("TOP 3 BRAWLERS", 74, 455);
 
-    ctx.fillStyle = t.col;
-    ctx.font = "800 24px 'Plus Jakarta Sans', system-ui, sans-serif";
-    ctx.fillText(t.val, x + 16, y + 64, tileW - 32);
-  });
+    const mainsLine = top3.length
+      ? top3.map((b, i) => `#${i + 1} ${b.name || "Brawler"} (${(b.trophies || 0).toLocaleString()} 🏆 • Lv${b.power || 1})`).join("    •    ")
+      : "No brawlers found";
+    ctx.fillStyle = "#f8fafc";
+    ctx.font = "700 19px 'Plus Jakarta Sans', system-ui, sans-serif";
+    ctx.fillText(mainsLine, 74, 488, W - 148);
 
-  // Top 3 Mains footer strip
-  const top3 = [...(p.brawlers || [])].sort((a, b) => (b.trophies || 0) - (a.trophies || 0)).slice(0, 3);
-  roundRect(54, 424, W - 108, 82, 14);
-  ctx.fillStyle = "rgba(255,255,255,0.03)";
-  ctx.fill();
-  ctx.strokeStyle = "rgba(255,255,255,0.08)";
-  ctx.stroke();
-
-  ctx.fillStyle = "#8a94ad";
-  ctx.font = "800 13px 'Plus Jakarta Sans', system-ui, sans-serif";
-  ctx.fillText("TOP 3 BRAWLERS", 74, 452);
-
-  const mainsLine = top3.length
-    ? top3.map((b, i) => `#${i + 1} ${b.name || "Brawler"} (${(b.trophies || 0).toLocaleString()} 🏆 • Lv${b.power || 1})`).join("    •    ")
-    : "No brawlers found";
-  ctx.fillStyle = "#f8fafc";
-  ctx.font = "700 19px 'Plus Jakarta Sans', system-ui, sans-serif";
-  ctx.fillText(mainsLine, 74, 486, W - 148);
-
-  const link = document.createElement("a");
-  const safeName = String(p.name || "player").replace(/[^a-zA-Z0-9_-]/g, "_");
-  link.download = `BrawlVault_${safeName}.png`;
-  link.href = canvas.toDataURL("image/png");
-  link.click();
+    const link = document.createElement("a");
+    const safeName = String(p.name || "player").replace(/[^a-zA-Z0-9_-]/g, "_");
+    link.download = `BrawlVault_${safeName}.png`;
+    link.href = canvas.toDataURL("image/png");
+    link.click();
+  } finally {
+    if (btnEl) {
+      btnEl.disabled = false;
+      btnEl.textContent = prevLabel || "⬇ Card PNG";
+    }
+  }
 }

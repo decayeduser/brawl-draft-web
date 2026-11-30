@@ -1103,7 +1103,7 @@ function renderCoachWorkspace() {
     : `
       <div class="stat-tile"><span>Trophies</span><strong class="gold-text">🏆 ${p.trophies.toLocaleString()}</strong></div>
       <div class="stat-tile"><span>${commLabel}</span><strong class="${commDiff >= 0 ? "green-text" : "red-text"}">${diffTxt}</strong></div>
-      <div class="stat-tile"><span>Recent WR</span><strong class="${(bs.win_rate ?? 50) >= 55 ? "green-text" : "red-text"}">${bs.win_rate != null ? `${bs.win_rate}%` : "N/A"}</strong></div>
+      <div class="stat-tile"><span>Tracked WR (${bs.matches_analyzed || 0}g)</span><strong class="${(bs.win_rate ?? 50) >= 55 ? "green-text" : "red-text"}">${bs.win_rate != null ? `${bs.win_rate}%` : "N/A"}</strong></div>
       <div class="stat-tile"><span>Level 11s${bm.lv11_top_pct != null ? ` (Top ${bm.lv11_top_pct}%)` : ""}</span><strong class="green-text">${p.power11_count} / ${p.brawlers_owned}</strong></div>
       <div class="stat-tile"><span>Vault Score</span><strong class="gold-text">${p.rating?.score ?? "--"} / 10</strong></div>
     `;
@@ -1127,9 +1127,12 @@ function renderCoachWorkspace() {
   ws.innerHTML = `
     <div class="panel dyn-fade">
       <div class="profile-top-row" style="margin-bottom:12px;">
-        <div>
-          <h2 class="brawl-title profile-name">${isClub ? "🛡 " : ""}${BV.esc(p.name)}</h2>
-          <span class="profile-tag">${BV.esc(p.tag)}</span>
+        <div class="profile-ident-row">
+          ${!isClub ? `<img src="${BV.resolveProfileIconUrl(p.icon_id)}" alt="${BV.esc(p.name)}" class="profile-icon-lg" onerror="this.onerror=null;this.style.display='none'" />` : ""}
+          <div>
+            <h2 class="brawl-title profile-name">${isClub ? "🛡 " : ""}${BV.esc(p.name)}</h2>
+            <span class="profile-tag">${BV.esc(p.tag)}</span>
+          </div>
         </div>
         <div class="profile-actions">
           <a href="${lookupHref}" class="btn btn-ghost btn-sm">Stats &amp; Matches →</a>
@@ -1444,6 +1447,13 @@ document.addEventListener("DOMContentLoaded", async () => {
     e.preventDefault();
     loadCoachTarget(COACH_STATE.type, document.getElementById("coach-tag-input").value);
   });
+
+  if (typeof BV.attachPlayerTagAutocomplete === "function") {
+    BV.attachPlayerTagAutocomplete(document.getElementById("coach-tag-input"), {
+      isEnabled: () => COACH_STATE.type === "player",
+      onConfirm: (tag) => loadCoachTarget("player", tag),
+    });
+  }
 
   const ws = document.getElementById("coach-workspace");
   const initCoachView = () => {
