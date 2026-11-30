@@ -2313,6 +2313,17 @@ function renderDynamicPlayerWorkspace() {
     return;
   }
 
+  if (LOOKUP_STATE.subTab === "mappool") {
+    container.innerHTML = `<div id="lookup-mappool-slot"></div>`;
+    const slot = document.getElementById("lookup-mappool-slot");
+    if (window.BVMapPool) {
+      window.BVMapPool.mount(slot, p);
+    } else {
+      slot.innerHTML = `<div class="empty-card error-card">Map Pool module failed to load. Please refresh the page.</div>`;
+    }
+    return;
+  }
+
   if (LOOKUP_STATE.subTab === "coach") {
     container.innerHTML = `
       <div class="overview-stack dyn-fade">
@@ -2493,6 +2504,7 @@ function renderPlayerProfile(p) {
       <button type="button" class="lookup-dyn-tab active" data-sub="overview">Overview &amp; Progress</button>
       <button type="button" class="lookup-dyn-tab" data-sub="matches">Matches <span class="lookup-dyn-count">${enrichedMatches.length}</span></button>
       <button type="button" class="lookup-dyn-tab" data-sub="brawlers">Brawlers <span class="lookup-dyn-count">${p.brawlers_owned}</span></button>
+      <button type="button" class="lookup-dyn-tab" data-sub="mappool">🗺 Ranked Map Pool</button>
     </nav>
 
     <div id="player-sub-content"></div>

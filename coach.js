@@ -905,6 +905,17 @@ function renderCoachTabContent() {
     return;
   }
 
+  if (COACH_STATE.subTab === "mappool" && !isClub) {
+    slot.innerHTML = `<div id="coach-mappool-slot"></div>`;
+    const mpSlot = document.getElementById("coach-mappool-slot");
+    if (window.BVMapPool) {
+      window.BVMapPool.mount(mpSlot, p);
+    } else {
+      mpSlot.innerHTML = `<div class="empty-card error-card">Map Pool module failed to load. Please refresh the page.</div>`;
+    }
+    return;
+  }
+
   // Default: "chat" (Graphical Vault AI Coach)
   const prompts = isClub
     ? [
@@ -1122,6 +1133,7 @@ function renderCoachWorkspace() {
       <button type="button" class="lookup-dyn-tab ${COACH_STATE.subTab === "roadmap" ? "active" : ""}" data-ctab="roadmap">🗺 Goal Roadmap</button>
       <button type="button" class="lookup-dyn-tab ${COACH_STATE.subTab === "plan" ? "active" : ""}" data-ctab="plan">📋 Action Plan</button>
       <button type="button" class="lookup-dyn-tab ${COACH_STATE.subTab === "upgrade" ? "active" : ""}" data-ctab="upgrade">⬆ Upgrade Guide</button>
+      <button type="button" class="lookup-dyn-tab ${COACH_STATE.subTab === "mappool" ? "active" : ""}" data-ctab="mappool">🗺 Map Pool</button>
     `;
 
   ws.innerHTML = `
@@ -1399,7 +1411,7 @@ async function loadCoachTarget(type, rawTag) {
     }
     COACH_STATE.type = type;
     COACH_STATE.tag = norm;
-    const validTabs = type === "club" ? ["chat", "plan"] : ["chat", "roadmap", "plan", "upgrade"];
+    const validTabs = type === "club" ? ["chat", "plan"] : ["chat", "roadmap", "plan", "upgrade", "mappool"];
     const urlTab = !consumedInitialUrlTab ? new URLSearchParams(window.location.search).get("tab") : null;
     consumedInitialUrlTab = true;
     COACH_STATE.subTab = urlTab && validTabs.includes(urlTab) ? urlTab : "chat";

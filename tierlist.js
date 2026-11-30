@@ -256,6 +256,25 @@ document.addEventListener("DOMContentLoaded", async () => {
       modeSel.appendChild(opt);
     });
     populateTierMaps();
+
+    // Deep-link support (?mode=gemGrab&map=Hard+Rock+Mine)
+    const urlParams = new URLSearchParams(window.location.search);
+    const qMode = urlParams.get("mode");
+    const qMap = urlParams.get("map");
+    let resolvedMode = qMode && TIER_STATE.mapsByMode[qMode] ? qMode : "";
+    if (!resolvedMode && qMap) {
+      resolvedMode =
+        Object.keys(TIER_STATE.mapsByMode).find((m) => (TIER_STATE.mapsByMode[m] || []).includes(qMap)) || "";
+    }
+    if (resolvedMode) {
+      TIER_STATE.mode = resolvedMode;
+      modeSel.value = resolvedMode;
+      populateTierMaps();
+      if (qMap && (TIER_STATE.mapsByMode[resolvedMode] || []).includes(qMap)) {
+        TIER_STATE.map = qMap;
+        document.getElementById("tier-map-select").value = qMap;
+      }
+    }
   } catch {
     // ignore metadata error, still load overall tierlist
   }
