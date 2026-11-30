@@ -369,7 +369,25 @@ window.BV = (() => {
       const mySeq = ++reqSeq;
       showHtml(`<div class="bv-ac-status">Searching ${esc(norm)}...</div>`);
       try {
-        const data = await apiFetch(`/api/v1/player/${encodeURIComponent(tagForUrl(norm))}/preview`);
+        let data;
+        try {
+          data = await apiFetch(`/api/v1/player/${encodeURIComponent(tagForUrl(norm))}/preview`);
+        } catch (previewErr) {
+          if (previewErr.status === 404 || previewErr.status === 405) {
+            const full = await apiFetch(`/api/v1/player/${encodeURIComponent(tagForUrl(norm))}`);
+            data = {
+              tag: full.tag || norm,
+              name: full.name || "Unknown",
+              icon_id: full.icon_id || 28000000,
+              name_color: full.name_color || "#f8fafc",
+              trophies: full.trophies || 0,
+              club_name: full.club?.name || "",
+              power11_count: full.power11_count || 0,
+            };
+          } else {
+            throw previewErr;
+          }
+        }
         if (mySeq !== reqSeq) return;
         lastMatch = data;
         const iconUrl = resolveProfileIconUrl(data.icon_id);
