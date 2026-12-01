@@ -1282,6 +1282,8 @@ function renderCoachTabContent() {
   }
 
   // Default: "chat" (Graphical Vault AI Coach)
+  const ri = !isClub ? (p.ranked_info || {}) : {};
+  const rkLabel = ri.tier_name || "Ranked";
   const prompts = isClub
     ? [
         { icon: "📊", label: "Full Clan Audit", sub: "Roster depth, activity & trophy health", q: "" },
@@ -1291,9 +1293,10 @@ function renderCoachTabContent() {
       ]
     : [
         { icon: "⚡", label: "Full Ranked Audit", sub: "Deep Lv 11, kit & 3v3 breakdown", q: "" },
+        { icon: "🏆", label: `Climb Past ${rkLabel}`, sub: "Tailored Rank-Up blueprint for my tier", q: `My current Ranked tier is ${rkLabel}. Give me a concrete Rank-Up blueprint tailored specifically to climbing past ${rkLabel} using my exact Level 11 Mid & Side Lane brawlers, ban priorities, and draft habits.` },
         { icon: "🧠", label: "Draft & Game Macro", sub: "Lanes, mode rules & draft order tips", q: "Teach me the most important Ranked drafting rules, lane matchups, Super/Hypercharge timings, and mode macro tips tailored to my current Level 11 brawler pool." },
         { icon: "⬆", label: "Who to Max Next?", sub: "Top 3 Ranked carries + Coin/PP costs", q: "For competitive Ranked ONLY, based on my Lv 9-10 brawlers, exact Coin/PP costs, and the current S-tier meta, which exact 3 brawlers should I max to Lv 11 next, with what Pro Build, and why?" },
-        { icon: "🛡", label: "Ranked Role Gaps", sub: "Audit all 7 official brawler classes", q: "Audit my Level 11 role coverage across all 7 official classes in detail and tell me which missing roles are hurting me most in Ranked drafts and who to max to fix each gap." },
+        { icon: "🛡", label: "Ranked Role Gaps", sub: "Audit all 7 classes + Mid/Side lanes", q: "Audit my Level 11 role coverage across all 7 official classes AND Mid vs Side Lane balance in detail, and tell me which missing roles are hurting me most in Ranked drafts and who to max to fix each gap." },
         { icon: "🔥", label: "Fix My 3v3 Losses", sub: "Diagnose losing modes & draft mistakes", q: "Break down my tracked 3v3 mode W-L and most-lost brawlers in detail to tell me exactly why I am losing competitive games, what in-game mistakes to stop making, and what to draft instead." },
         { icon: "💀", label: "Honest Ranked Roast", sub: "Brutal audit + 3 fast Ranked fixes", q: "Roast my Ranked readiness brutally using my real Lv 11 pool, incomplete kits, and 3v3 stats, then give me 3 concrete Ranked fixes." },
       ];
@@ -1468,6 +1471,13 @@ function renderCoachWorkspace() {
   const diffTxt = `${commDiff >= 0 ? "+" : "-"}${Math.abs(commDiff).toLocaleString()} 🏆`;
   const commLabel = bm.sample_players ? `vs Community (${commMed.toLocaleString()})` : "vs Community Avg";
   const bs = p.battle_stats || {};
+  const ri = !isClub ? (p.ranked_info || {}) : {};
+  const rkStyle = BV.getRankedDivisionStyle ? BV.getRankedDivisionStyle(ri.division) : { icon: "⚔", color: "#f5b727" };
+  const rankedPillHtml = !isClub && BV.renderRankedBadgeHtml ? BV.renderRankedBadgeHtml(ri, true) : "";
+  const rankedTileLbl = ri.is_live_verified
+    ? `Ranked (${ri.ranked_score ?? "--"}/100${ri.ranked_games ? ` • ${ri.ranked_win_rate ?? "--"}% WR` : ""})`
+    : "Ranked (Est.)";
+  const rankedTileVal = ri.tier_name ? `${rkStyle.icon} ${ri.tier_name}` : "Unranked";
 
   const kpis = isClub
     ? `
@@ -1477,6 +1487,7 @@ function renderCoachWorkspace() {
       <div class="stat-tile"><span>Vault Score</span><strong class="gold-text">${p.rating?.score ?? "--"} / 10</strong></div>
     `
     : `
+      <div class="stat-tile" title="${ri.is_live_verified ? `Live from Ranked battlelog (${ri.elo_range || ""} Elo${ri.peak_name ? ` • Peak: ${ri.peak_name}` : ""})` : "Estimated from Lv 11 depth & rating — play 1 Ranked game to lock in live rank"}"><span>${BV.esc(rankedTileLbl)}</span><strong style="color:${rkStyle.color};">${BV.esc(rankedTileVal)}</strong></div>
       <div class="stat-tile"><span>Trophies</span><strong class="gold-text">🏆 ${p.trophies.toLocaleString()}</strong></div>
       <div class="stat-tile"><span>${commLabel}</span><strong class="${commDiff >= 0 ? "green-text" : "red-text"}">${diffTxt}</strong></div>
       <div class="stat-tile"><span>Tracked WR (${bs.matches_analyzed || 0}g)</span><strong class="${(bs.win_rate ?? 50) >= 55 ? "green-text" : "red-text"}">${bs.win_rate != null ? `${bs.win_rate}%` : "N/A"}</strong></div>
@@ -1508,7 +1519,10 @@ function renderCoachWorkspace() {
           ${!isClub ? `<img src="${BV.resolveProfileIconUrl(p.icon_id)}" alt="${BV.esc(p.name)}" class="profile-icon-lg" onerror="this.onerror=null;this.style.display='none'" />` : ""}
           <div>
             <h2 class="brawl-title profile-name">${isClub ? "🛡 " : ""}${BV.esc(p.name)}</h2>
-            <span class="profile-tag">${BV.esc(p.tag)}</span>
+            <div class="profile-tag-row">
+              <span class="profile-tag">${BV.esc(p.tag)}</span>
+              ${rankedPillHtml}
+            </div>
           </div>
         </div>
         <div class="profile-actions">

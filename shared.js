@@ -1762,6 +1762,36 @@ window.BV = (() => {
     return LANE_META.flex;
   }
 
+  // ==================== RANKED DIVISION BADGES (BRONZE -> PRO) ====================
+  const RANKED_DIV_META = {
+    Bronze: { icon: "🥉", cls: "rk-bronze", color: "#d99b52" },
+    Silver: { icon: "🥈", cls: "rk-silver", color: "#cbd5e1" },
+    Gold: { icon: "🥇", cls: "rk-gold", color: "#f5b727" },
+    Diamond: { icon: "💎", cls: "rk-diamond", color: "#38bdf8" },
+    Mythic: { icon: "🔮", cls: "rk-mythic", color: "#e879f9" },
+    Legendary: { icon: "🔥", cls: "rk-legendary", color: "#fb7185" },
+    Masters: { icon: "👑", cls: "rk-masters", color: "#facc15" },
+    Pro: { icon: "⚡", cls: "rk-pro", color: "#34d399" },
+  };
+
+  function getRankedDivisionStyle(division) {
+    return RANKED_DIV_META[division] || { icon: "⚔", cls: "rk-silver", color: "#94a3b8" };
+  }
+
+  function renderRankedBadgeHtml(rankedInfo, showPeak = true) {
+    if (!rankedInfo || !rankedInfo.tier_name) return "";
+    const st = getRankedDivisionStyle(rankedInfo.division);
+    const verified = Boolean(rankedInfo.is_live_verified);
+    const peakPart =
+      showPeak && verified && rankedInfo.peak_name && rankedInfo.peak_index > rankedInfo.tier_index
+        ? ` <span class="rk-peak-sub">• Peak ${esc(rankedInfo.peak_name)}</span>`
+        : "";
+    const titleTxt = verified
+      ? `Live Ranked Tier from battlelog (${rankedInfo.elo_range || ""} Elo • Ranked Score ${rankedInfo.ranked_score ?? "--"}/100)`
+      : `Estimated from Lv 11 roster & rating — play 1 Ranked match and search your tag to lock in your real live Rank!`;
+    return `<span class="ranked-crest-pill ${st.cls} ${verified ? "" : "rk-est"}" title="${esc(titleTxt)}">${st.icon} <strong>${esc(rankedInfo.tier_name)}</strong>${verified && rankedInfo.ranked_score != null ? ` <small>${rankedInfo.ranked_score}/100</small>` : ""}${peakPart}</span>`;
+  }
+
   function esc(str) {
     return String(str ?? "")
       .replace(/&/g, "&amp;")
@@ -1802,6 +1832,8 @@ window.BV = (() => {
     renderSkeleton,
     LANE_META,
     getBrawlerLaneRole,
+    getRankedDivisionStyle,
+    renderRankedBadgeHtml,
     formatMode,
     esc,
   };

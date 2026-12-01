@@ -1879,8 +1879,19 @@ function renderCompareResult(p1, p2) {
   const bs1 = p1.battle_stats || {};
   const bs2 = p2.battle_stats || {};
 
+  const ri1 = p1.ranked_info || {};
+  const ri2 = p2.ranked_info || {};
+  const rkVal1 = ri1.is_live_verified ? ri1.tier_index : null;
+  const rkVal2 = ri2.is_live_verified ? ri2.tier_index : null;
+  const fmtRank = (ri) => {
+    if (!ri || !ri.tier_name) return "N/A";
+    const st = BV.getRankedDivisionStyle?.(ri.division) || { icon: "" };
+    return `${st.icon} ${ri.tier_name}`.trim();
+  };
+
   const rows = [
     { label: "Strict BrawlVault Rating", v1: r1.score, v2: r2.score, fmt: (v) => `${v.toFixed(1)} / 10` },
+    { label: "Ranked Tier", v1: rkVal1, v2: rkVal2, fmt: (_, side) => fmtRank(side === 1 ? ri1 : ri2) },
     { label: "Trophies", v1: p1.trophies || 0, v2: p2.trophies || 0, fmt: (v) => `🏆 ${v.toLocaleString()}` },
     { label: "Peak Trophies", v1: p1.highest_trophies || 0, v2: p2.highest_trophies || 0, fmt: (v) => v.toLocaleString() },
     { label: "3v3 Victories", v1: p1.victories_3v3 || 0, v2: p2.victories_3v3 || 0, fmt: (v) => v.toLocaleString() },
@@ -1967,9 +1978,9 @@ function renderCompareResult(p1, p2) {
             const w2 = comparable && row.v2 > row.v1 ? "cmp-cell-win" : "";
             return `
               <div class="cmp-row">
-                <div class="cmp-val cmp-left ${w1}">${BV.esc(row.fmt(row.v1))}</div>
+                <div class="cmp-val cmp-left ${w1}">${BV.esc(row.fmt(row.v1, 1))}</div>
                 <div class="cmp-cat">${BV.esc(row.label)}</div>
-                <div class="cmp-val cmp-right ${w2}">${BV.esc(row.fmt(row.v2))}</div>
+                <div class="cmp-val cmp-right ${w2}">${BV.esc(row.fmt(row.v2, 2))}</div>
               </div>
             `;
           })
@@ -2465,6 +2476,14 @@ function renderPlayerProfile(p) {
     ? `COMPETITIVE RATING • TOP ${cb.trophy_top_pct}% (${cb.sample_players} PLAYERS)`
     : `COMPETITIVE RATING`;
 
+  const ri = p.ranked_info || {};
+  const rkStyle = BV.getRankedDivisionStyle ? BV.getRankedDivisionStyle(ri.division) : { icon: "⚔", color: "#f5b727" };
+  const rankedPillHtml = BV.renderRankedBadgeHtml ? BV.renderRankedBadgeHtml(ri, true) : "";
+  const rankedTileSub = ri.is_live_verified
+    ? `Ranked (${ri.ranked_score ?? "--"}/100${ri.ranked_games ? ` • ${ri.ranked_win_rate ?? "--"}% WR` : ""})`
+    : `Ranked (Est. • Play Ranked)`;
+  const rankedTileVal = ri.tier_name ? `${rkStyle.icon} ${ri.tier_name}` : "Unranked";
+
   const resultEl = document.getElementById("lookup-result");
   resultEl.innerHTML = `
     <div class="profile-hero dyn-fade">
@@ -2476,6 +2495,7 @@ function renderPlayerProfile(p) {
               <h2 class="brawl-title profile-name">${BV.esc(p.name)}</h2>
               <div class="profile-tag-row">
                 <span class="profile-tag">${BV.esc(p.tag)}</span>
+                ${rankedPillHtml}
                 ${clubHtml}
               </div>
             </div>
@@ -2492,6 +2512,7 @@ function renderPlayerProfile(p) {
 
         <div class="stats-grid">
           <div class="stat-tile"><span>Trophies</span><strong class="gold-text">🏆 ${(p.trophies || 0).toLocaleString()}</strong></div>
+          <div class="stat-tile" title="${ri.is_live_verified ? `Live from Ranked battlelog (${ri.elo_range || ""} Elo${ri.peak_name ? ` • Peak: ${ri.peak_name}` : ""})` : "Estimated from Lv 11 depth & rating — play 1 Ranked game to verify live rank"}"><span>${BV.esc(rankedTileSub)}</span><strong style="color:${rkStyle.color};">${BV.esc(rankedTileVal)}</strong></div>
           <div class="stat-tile"><span>${BV.esc(benchLbl)}</span><strong class="${diffBench >= 0 ? "green-text" : "red-text"}">${formatSignedTrophies(diffBench)}</strong></div>
           <div class="stat-tile"><span>Peak Trophies</span><strong>${(p.highest_trophies || 0).toLocaleString()}</strong></div>
           <div class="stat-tile"><span>3v3 Wins (${rating.share_3v3_pct}%)</span><strong>${(p.victories_3v3 || 0).toLocaleString()}</strong></div>
@@ -3196,10 +3217,11 @@ async function downloadPlayerCardPng(p, rating, verdict, btnEl) {
     ctx.fillText(String(p.name || "Player").slice(0, 22), textStartX, bcY + 50, textMaxW);
 
     const clubText = p.club?.name ? `  •  🛡 ${p.club.name}` : "";
+    const rkText = p.ranked_info?.tier_name ? `  •  ${BV.getRankedDivisionStyle?.(p.ranked_info.division)?.icon || "⚔"} ${p.ranked_info.tier_name}` : "";
     const expText = p.exp_level ? `  •  XP ${p.exp_level}` : "";
     ctx.fillStyle = "#94a3b8";
     ctx.font = "700 16px 'Plus Jakarta Sans', system-ui, sans-serif";
-    ctx.fillText(`${p.tag || ""}${clubText}${expText}`, textStartX, bcY + 80, textMaxW);
+    ctx.fillText(`${p.tag || ""}${rkText}${clubText}${expText}`, textStartX, bcY + 80, textMaxW);
 
     // Strict Rating Ring on the right
     const cx = W - 180;
@@ -3596,7 +3618,7 @@ async function downloadCompareBattlePng(p1, p2, r1, r2, rows, p1Wins, p2Wins, is
       ctx.font = w1 ? "800 17px 'Plus Jakarta Sans', system-ui, sans-serif" : "600 16px 'Plus Jakarta Sans', system-ui, sans-serif";
       ctx.fillStyle = w1 ? "#2ee59d" : "#cbd5e1";
       ctx.textAlign = "left";
-      ctx.fillText(String(row.fmt(row.v1)), tblX + 28, ry + 26, 260);
+      ctx.fillText(String(row.fmt(row.v1, 1)), tblX + 28, ry + 26, 260);
 
       ctx.font = "700 13px 'Plus Jakarta Sans', system-ui, sans-serif";
       ctx.fillStyle = "#8a94ad";
@@ -3606,7 +3628,7 @@ async function downloadCompareBattlePng(p1, p2, r1, r2, rows, p1Wins, p2Wins, is
       ctx.font = w2 ? "800 17px 'Plus Jakarta Sans', system-ui, sans-serif" : "600 16px 'Plus Jakarta Sans', system-ui, sans-serif";
       ctx.fillStyle = w2 ? "#2ee59d" : "#cbd5e1";
       ctx.textAlign = "right";
-      ctx.fillText(String(row.fmt(row.v2)), tblX + tblW - 28, ry + 26, 260);
+      ctx.fillText(String(row.fmt(row.v2, 2)), tblX + tblW - 28, ry + 26, 260);
     });
     ctx.textAlign = "left";
 

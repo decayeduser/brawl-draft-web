@@ -6999,3 +6999,20 @@ html, body {
   .bv-skel-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .bv-skel-cols-3 { grid-template-columns: 1fr; }
 }
+
+/* ============================================================================
+   Ranked Division Crest Badges (Bronze -> Pro)
+   ============================================================================ */
+.ranked-crest-pill { display: inline-flex; align-items: center; gap: 5px; padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; border: 1px solid var(--border); background: rgba(255,255,255,0.04); line-height: 1.25; }
+.ranked-crest-pill small { font-size: 10px; font-weight: 800; opacity: 0.8; }
+.ranked-crest-pill .rk-peak-sub { font-size: 11px; color: var(--muted); font-weight: 600; }
+.ranked-crest-pill.rk-est { border-style: dashed; opacity: 0.88; }
+
+.rk-bronze { color: #d99b52; border-color: rgba(217, 155, 82, 0.45); background: rgba(217, 155, 82, 0.1); }
+.rk-silver { color: #cbd5e1; border-color: rgba(203, 213, 225, 0.4); background: rgba(203, 213, 225, 0.08); }
+.rk-gold { color: #f5b727; border-color: rgba(245, 183, 39, 0.48); background: rgba(245, 183, 39, 0.11); }
+.rk-diamond { color: #38bdf8; border-color: rgba(56, 189, 248, 0.5); background: rgba(56, 189, 248, 0.12); }
+.rk-mythic { color: #e879f9; border-color: rgba(232, 121, 249, 0.5); background: rgba(232, 121, 249, 0.12); }
+.rk-legendary { color: #fb7185; border-color: rgba(251, 113, 133, 0.55); background: rgba(251, 113, 133, 0.14); }
+.rk-masters { color: #facc15; border-color: rgba(250, 204, 21, 0.65); background: linear-gradient(135deg, rgba(250, 204, 21, 0.18), rgba(251, 113, 133, 0.14)); }
+.rk-pro { color: #34d399; border-color: rgba(52, 211, 153, 0.65); background: linear-gradient(135deg, rgba(52, 211, 153, 0.18), rgba(245, 183, 39, 0.14)); }
