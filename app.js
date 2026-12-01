@@ -24,6 +24,114 @@ const STATE = {
 };
 
 let latestRequestId = 0;
+let metadataLoaded = false;
+
+const DRAFT_AUTOSAVE_KEY = "bv_draft_autosave_v1";
+const DRAFT_AUTOSAVE_TTL_MS = 12 * 60 * 60 * 1000;
+const DRAFT_UNDO_STACK = [];
+const MAX_UNDO_STEPS = 30;
+
+function updateUndoButtonUI() {
+  const btn = document.getElementById("undo-draft-btn");
+  if (!btn) return;
+  const count = DRAFT_UNDO_STACK.length;
+  btn.disabled = count === 0;
+  btn.textContent = count > 0 ? `↩ Undo (${count})` : "↩ Undo";
+}
+
+function syncFirstPickButtonUI() {
+  const fpBtn = document.getElementById("first-pick-toggle");
+  if (!fpBtn) return;
+  fpBtn.dataset.fp = String(STATE.isFirstPickTeam);
+  if (STATE.isFirstPickTeam) {
+    fpBtn.textContent = "BLUE 1ST";
+    fpBtn.className = "btn btn-blue";
+  } else {
+    fpBtn.textContent = "RED 1ST";
+    fpBtn.className = "btn btn-red";
+  }
+}
+
+function pushUndoSnapshot() {
+  DRAFT_UNDO_STACK.push({
+    bans: [...STATE.bans],
+    allyPicks: [...STATE.allyPicks],
+    enemyPicks: [...STATE.enemyPicks],
+    isFirstPickTeam: STATE.isFirstPickTeam,
+    activeSnakeSlot: STATE.activeSnakeSlot,
+  });
+  if (DRAFT_UNDO_STACK.length > MAX_UNDO_STEPS) {
+    DRAFT_UNDO_STACK.shift();
+  }
+  updateUndoButtonUI();
+}
+
+function undoLastDraftAction() {
+  if (!DRAFT_UNDO_STACK.length) return false;
+  const prev = DRAFT_UNDO_STACK.pop();
+  STATE.bans = [...prev.bans];
+  STATE.allyPicks = [...prev.allyPicks];
+  STATE.enemyPicks = [...prev.enemyPicks];
+  STATE.isFirstPickTeam = Boolean(prev.isFirstPickTeam);
+  STATE.activeSnakeSlot = prev.activeSnakeSlot || findNextEmptySnakeSlot(1);
+  syncFirstPickButtonUI();
+  updateUndoButtonUI();
+  renderAll();
+  requestRecommendations();
+  return true;
+}
+
+function persistDraftAutoSave() {
+  if (!metadataLoaded) return;
+  try {
+    const hasActivity =
+      STATE.bans.some(Boolean) ||
+      STATE.allyPicks.some(Boolean) ||
+      STATE.enemyPicks.some(Boolean);
+    if (!hasActivity) {
+      localStorage.removeItem(DRAFT_AUTOSAVE_KEY);
+      return;
+    }
+    localStorage.setItem(
+      DRAFT_AUTOSAVE_KEY,
+      JSON.stringify({
+        ts: Date.now(),
+        mode: STATE.mode,
+        map: STATE.map,
+        isFirstPickTeam: STATE.isFirstPickTeam,
+        bans: STATE.bans,
+        allyPicks: STATE.allyPicks,
+        enemyPicks: STATE.enemyPicks,
+      })
+    );
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+function clearDraftAutoSave() {
+  try {
+    localStorage.removeItem(DRAFT_AUTOSAVE_KEY);
+  } catch {
+    // ignore
+  }
+}
+
+function loadDraftAutoSave() {
+  try {
+    const raw = localStorage.getItem(DRAFT_AUTOSAVE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object") return null;
+    if (Date.now() - Number(parsed.ts || 0) > DRAFT_AUTOSAVE_TTL_MS) {
+      localStorage.removeItem(DRAFT_AUTOSAVE_KEY);
+      return null;
+    }
+    return parsed;
+  } catch {
+    return null;
+  }
+}
 
 function getSlotMapping(snakeSlot, blueIsFirst) {
   const fpTable = {
@@ -84,7 +192,8 @@ function applyPlayerProfile(profile) {
   const clearBtn = document.getElementById("draft-clear-tag-btn");
 
   if (profile) {
-    statusEl.innerHTML = `<strong>${BV.esc(profile.name)}</strong> (${BV.esc(profile.tag)}) • <span class="lv11-inline">${profile.power11_count} Ranked-eligible Lv 11s</span>`;
+    const iconUrl = BV.resolveProfileIconUrl(profile.icon_id);
+    statusEl.innerHTML = `<span class="draft-player-pill"><img src="${iconUrl}" alt="" class="draft-player-icon" onerror="this.onerror=null;this.style.display='none'" /><strong>${BV.esc(profile.name)}</strong> <span class="muted-tag">(${BV.esc(profile.tag)})</span> • <span class="lv11-inline">${profile.power11_count} Ranked-eligible Lv 11s</span></span>`;
     toggleBtn.classList.remove("hidden");
     clearBtn.classList.remove("hidden");
     syncLv11ToggleUI();
@@ -203,6 +312,11 @@ async function loadMetadata() {
     qBlue.forEach((b, i) => { STATE.allyPicks[i] = b; });
     const qRed = parseList("red", 3);
     qRed.forEach((b, i) => { STATE.enemyPicks[i] = b; });
+
+    const hasExplicitUrlDraft = Boolean(
+      qMode || qMap || qFp === "0" || qFp === "1" || qBans.length || qBlue.length || qRed.length || urlParams.get("demo") === "1"
+    );
+
     if (qBlue.length || qRed.length) {
       STATE.activeSnakeSlot = findNextEmptySnakeSlot(1);
     } else if (urlParams.get("demo") === "1") {
@@ -220,12 +334,36 @@ async function loadMetadata() {
       ];
       STATE.isFirstPickTeam = true;
       STATE.activeSnakeSlot = findNextEmptySnakeSlot(1);
-      const fpBtn = document.getElementById("first-pick-toggle");
-      if (fpBtn) {
-        fpBtn.textContent = "BLUE 1ST";
-        fpBtn.className = "btn btn-blue";
+      syncFirstPickButtonUI();
+    } else if (!hasExplicitUrlDraft) {
+      const saved = loadDraftAutoSave();
+      if (saved) {
+        if (saved.mode && STATE.mapsByMode[saved.mode]) {
+          STATE.mode = saved.mode;
+          modeSelect.value = saved.mode;
+          populateMapsForMode(saved.map || "");
+        }
+        if (typeof saved.isFirstPickTeam === "boolean") {
+          STATE.isFirstPickTeam = saved.isFirstPickTeam;
+          syncFirstPickButtonUI();
+        }
+        const seenSaved = new Set();
+        const cleanSlot = (raw) => {
+          const s = typeof raw === "string" ? raw.trim().toUpperCase() : "";
+          if (s && knownNames.has(s) && !seenSaved.has(s)) {
+            seenSaved.add(s);
+            return s;
+          }
+          return null;
+        };
+        STATE.bans = Array.from({ length: 6 }, (_, i) => cleanSlot(saved.bans?.[i]));
+        STATE.allyPicks = Array.from({ length: 3 }, (_, i) => cleanSlot(saved.allyPicks?.[i]));
+        STATE.enemyPicks = Array.from({ length: 3 }, (_, i) => cleanSlot(saved.enemyPicks?.[i]));
+        STATE.activeSnakeSlot = findNextEmptySnakeSlot(1);
       }
     }
+
+    metadataLoaded = true;
 
     const stats = data.stats || {};
     const trainedAt = stats.last_model_update
@@ -342,6 +480,7 @@ function renderTimelineAndBans() {
     }
     slotEl.onclick = () => {
       if (STATE.bans[idx]) {
+        pushUndoSnapshot();
         STATE.bans[idx] = null;
         renderAll();
         requestRecommendations();
@@ -406,6 +545,7 @@ function renderTeamPanels() {
 
       card.onclick = () => {
         if (picksArr[idx]) {
+          pushUndoSnapshot();
           picksArr[idx] = null;
           for (let s = 1; s <= 6; s++) {
             const m = getSlotMapping(s, STATE.isFirstPickTeam);
@@ -457,6 +597,7 @@ function renderTeamPanels() {
       }
       slot.onclick = () => {
         if (picksArr[idx]) {
+          pushUndoSnapshot();
           picksArr[idx] = null;
           for (let s = 1; s <= 6; s++) {
             const m = getSlotMapping(s, STATE.isFirstPickTeam);
@@ -572,12 +713,14 @@ function assignBrawler(brawlerName) {
   if (STATE.assignMode === "ban") {
     const emptyBan = STATE.bans.indexOf(null);
     if (emptyBan !== -1) {
+      pushUndoSnapshot();
       STATE.bans[emptyBan] = brawlerName;
       changed = true;
     }
   } else if (STATE.assignMode === "ally") {
     const emptyAlly = STATE.allyPicks.indexOf(null);
     if (emptyAlly !== -1) {
+      pushUndoSnapshot();
       STATE.allyPicks[emptyAlly] = brawlerName;
       changed = true;
       STATE.activeSnakeSlot = findNextEmptySnakeSlot(STATE.activeSnakeSlot);
@@ -585,12 +728,14 @@ function assignBrawler(brawlerName) {
   } else if (STATE.assignMode === "enemy") {
     const emptyEnemy = STATE.enemyPicks.indexOf(null);
     if (emptyEnemy !== -1) {
+      pushUndoSnapshot();
       STATE.enemyPicks[emptyEnemy] = brawlerName;
       changed = true;
       STATE.activeSnakeSlot = findNextEmptySnakeSlot(STATE.activeSnakeSlot);
     }
   } else {
     if (STATE.allyPicks.every(Boolean) && STATE.enemyPicks.every(Boolean)) return;
+    pushUndoSnapshot();
     const mapping = getSlotMapping(STATE.activeSnakeSlot, STATE.isFirstPickTeam);
     if (mapping.team === "ally") {
       STATE.allyPicks[mapping.teamSlot] = brawlerName;
@@ -670,6 +815,7 @@ function renderRecommendedBans(recBans) {
       const name = btn.dataset.banName;
       const emptyBan = STATE.bans.indexOf(null);
       if (!name || emptyBan === -1 || getTakenMap().has(name)) return;
+      pushUndoSnapshot();
       STATE.bans[emptyBan] = name;
       renderAll();
       requestRecommendations();
@@ -951,6 +1097,8 @@ function renderAll() {
   renderTimelineAndBans();
   renderTeamPanels();
   renderBrawlerGrid();
+  updateUndoButtonUI();
+  persistDraftAutoSave();
 }
 
 function formatDraftReviewMarkdown(raw) {
@@ -1505,6 +1653,9 @@ document.addEventListener("DOMContentLoaded", () => {
   const pngBtn = document.getElementById("download-draft-png-btn");
   if (pngBtn) pngBtn.addEventListener("click", () => downloadDraftBoardPng(pngBtn));
 
+  const undoBtn = document.getElementById("undo-draft-btn");
+  if (undoBtn) undoBtn.addEventListener("click", () => undoLastDraftAction());
+
   const mapThumbBtn = document.getElementById("draft-map-preview-btn");
   if (mapThumbBtn) mapThumbBtn.addEventListener("click", openMapZoomModal);
 
@@ -1520,41 +1671,50 @@ document.addEventListener("DOMContentLoaded", () => {
   document.getElementById("mode-select").addEventListener("change", (e) => {
     STATE.mode = e.target.value;
     populateMapsForMode();
+    persistDraftAutoSave();
     requestRecommendations();
   });
 
   document.getElementById("map-select").addEventListener("change", (e) => {
     STATE.map = e.target.value;
     updateDraftMapPreview();
+    persistDraftAutoSave();
     requestRecommendations();
   });
 
-  document.getElementById("first-pick-toggle").addEventListener("click", (e) => {
+  document.getElementById("first-pick-toggle").addEventListener("click", () => {
+    pushUndoSnapshot();
     STATE.isFirstPickTeam = !STATE.isFirstPickTeam;
-    const btn = e.currentTarget;
-    if (STATE.isFirstPickTeam) {
-      btn.textContent = "BLUE 1ST";
-      btn.className = "btn btn-blue";
-    } else {
-      btn.textContent = "RED 1ST";
-      btn.className = "btn btn-red";
-    }
+    syncFirstPickButtonUI();
     STATE.activeSnakeSlot = findNextEmptySnakeSlot(1);
     renderAll();
     requestRecommendations();
   });
 
   document.getElementById("reset-draft-btn").addEventListener("click", () => {
+    const hadAny =
+      STATE.bans.some(Boolean) ||
+      STATE.allyPicks.some(Boolean) ||
+      STATE.enemyPicks.some(Boolean);
+    if (hadAny) pushUndoSnapshot();
     STATE.bans = [null, null, null, null, null, null];
     STATE.allyPicks = [null, null, null];
     STATE.enemyPicks = [null, null, null];
     STATE.lastBlueWinProb = 50.0;
     STATE.activeSnakeSlot = 1;
     STATE.assignMode = "auto";
+    clearDraftAutoSave();
     syncAssignModeTabs();
     renderAll();
     requestRecommendations();
   });
+
+  const draftTagInput = document.getElementById("draft-player-tag");
+  if (draftTagInput && typeof BV.attachPlayerTagAutocomplete === "function") {
+    BV.attachPlayerTagAutocomplete(draftTagInput, {
+      onSelect: (tag) => loadPlayerForDraft(tag, true),
+    });
+  }
 
   document.getElementById("draft-tag-form").addEventListener("submit", (e) => {
     e.preventDefault();
@@ -1589,6 +1749,49 @@ document.addEventListener("DOMContentLoaded", () => {
     clearBtn.classList.add("hidden");
     renderBrawlerGrid();
     searchInput.focus();
+  });
+
+  // Fast Ranked Drafting Keyboard Shortcuts (Ctrl/Cmd+Z = Undo, / = Search, Esc = Close/Clear)
+  document.addEventListener("keydown", (e) => {
+    const activeEl = document.activeElement;
+    const isTyping =
+      activeEl &&
+      (activeEl.tagName === "INPUT" || activeEl.tagName === "TEXTAREA" || activeEl.tagName === "SELECT" || activeEl.isContentEditable);
+
+    if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === "z") {
+      if (!isTyping && DRAFT_UNDO_STACK.length > 0) {
+        e.preventDefault();
+        undoLastDraftAction();
+      }
+      return;
+    }
+
+    if (e.key === "/" && !isTyping && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      e.preventDefault();
+      setMobileView("roster");
+      searchInput.focus();
+      searchInput.select();
+      return;
+    }
+
+    if (e.key === "Escape") {
+      const zoomModal = document.getElementById("map-zoom-modal");
+      if (zoomModal && !zoomModal.classList.contains("hidden")) {
+        zoomModal.classList.add("hidden");
+        return;
+      }
+      if (reviewModal && !reviewModal.classList.contains("hidden")) {
+        reviewModal.classList.add("hidden");
+        return;
+      }
+      if (activeEl === searchInput || STATE.searchQuery) {
+        STATE.searchQuery = "";
+        searchInput.value = "";
+        clearBtn.classList.add("hidden");
+        renderBrawlerGrid();
+        searchInput.blur();
+      }
+    }
   });
 
   document.querySelectorAll(".mode-tab").forEach((btn) => {

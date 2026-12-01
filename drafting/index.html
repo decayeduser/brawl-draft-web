@@ -31,7 +31,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/styles.css?v=50" />
+  <link rel="stylesheet" href="/styles.css?v=51" />
 </head>
 <body>
   <div class="app-shell">
@@ -74,6 +74,9 @@
           </button>
           <button id="download-draft-png-btn" class="btn btn-ghost btn-sm" title="Download shareable Draft Board PNG">
             ⬇ Board PNG
+          </button>
+          <button id="undo-draft-btn" class="btn btn-ghost btn-sm" disabled title="Undo last pick or ban (Ctrl+Z)">
+            ↩ Undo
           </button>
           <button id="reset-draft-btn" class="btn btn-danger btn-reset" title="Reset Draft">
             ↺ Reset
@@ -242,7 +245,7 @@
               type="search"
               id="brawler-search"
               class="search-input"
-              placeholder="Search brawler..."
+              placeholder="Search brawler... (press /)"
               autocomplete="off"
               autocorrect="off"
               spellcheck="false"
@@ -291,6 +294,6 @@
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="/shared.js?v=44"></script>
-  <script src="/app.js?v=35"></script>
+  <script src="/app.js?v=36"></script>
 </body>
 </html>

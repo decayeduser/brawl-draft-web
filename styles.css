@@ -6823,3 +6823,8 @@ html, body {
   .mp-hero-fix-right { width: 100%; }
   .mp-kpi-val { font-size: 19px; }
 }
+
+/* Drafting Player Status Pill with Profile Icon */
+.draft-player-pill { display: inline-flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+.draft-player-icon { width: 24px; height: 24px; border-radius: 6px; object-fit: cover; border: 1.5px solid rgba(245, 183, 39, 0.65); background: #0b0d14; flex-shrink: 0; }
+#undo-draft-btn:disabled { opacity: 0.42; cursor: not-allowed; }
