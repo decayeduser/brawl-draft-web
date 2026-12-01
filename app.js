@@ -16,6 +16,7 @@ const STATE = {
   allyPicks: [null, null, null],
   enemyPicks: [null, null, null],
   searchQuery: "",
+  laneFilter: "all",
   playerProfile: null,
   playerLevel11Set: new Set(),
   playerPowerMap: new Map(),
@@ -529,7 +530,10 @@ function renderTeamPanels() {
       meta.className = "slot-meta";
       const num = document.createElement("span");
       num.className = "slot-number";
-      num.textContent = `${teamKey === "ally" ? "BLUE" : "RED"} #${idx + 1}`;
+      const laneInfo = bObj && typeof BV.getBrawlerLaneRole === "function"
+        ? BV.getBrawlerLaneRole(bObj.name, bObj.class_name)
+        : null;
+      num.innerHTML = `${teamKey === "ally" ? "BLUE" : "RED"} #${idx + 1}${laneInfo ? ` <span class="lane-badge ${laneInfo.cls}">${laneInfo.label}</span>` : ""}`;
       const nameSpan = document.createElement("span");
       nameSpan.className = "slot-brawler-name";
       nameSpan.textContent = bObj ? bObj.name : "Empty Slot";
@@ -632,6 +636,43 @@ function renderTeamPanels() {
   renderDesktopSide("enemy-slots", "enemy", STATE.enemyPicks);
   renderMobileSide("mobile-ally-slots", "ally", STATE.allyPicks);
   renderMobileSide("mobile-enemy-slots", "enemy", STATE.enemyPicks);
+  renderLaneBalanceBar();
+}
+
+function renderLaneBalanceBar() {
+  const el = document.getElementById("draft-lane-balance");
+  if (!el || typeof BV.getBrawlerLaneRole !== "function") return;
+  const picks = STATE.allyPicks.filter(Boolean);
+  if (!picks.length) {
+    el.className = "draft-lane-balance";
+    el.innerHTML = `🎯 <strong>Ranked Lanes:</strong> Aim for <strong>1 Mid/Carrier</strong> + <strong>2 Side Lanes</strong>`;
+    return;
+  }
+  let midCnt = 0;
+  let laneCnt = 0;
+  let flexCnt = 0;
+  picks.forEach((nm) => {
+    const b = getBrawlerByName(nm);
+    const r = BV.getBrawlerLaneRole(nm, b?.class_name);
+    if (r.role === "mid") midCnt += 1;
+    else if (r.role === "lane") laneCnt += 1;
+    else flexCnt += 1;
+  });
+  const canMid = midCnt + flexCnt;
+  const canLane = laneCnt + flexCnt;
+  if (midCnt >= 2) {
+    el.className = "draft-lane-balance dlb-warn";
+    el.innerHTML = `⚠ <strong>Heavy Mid (${midCnt} Mids):</strong> Add a <strong>⚔ Side Lane</strong> pressure pick`;
+  } else if (picks.length >= 2 && canMid === 0) {
+    el.className = "draft-lane-balance dlb-warn";
+    el.innerHTML = `⚠ <strong>No Mid / Carrier yet:</strong> Consider a <strong>🎯 Mid</strong> or <strong>🔄 Flex</strong>`;
+  } else if (picks.length === 3 && canMid >= 1 && canLane >= 1) {
+    el.className = "draft-lane-balance dlb-ok";
+    el.innerHTML = `✓ <strong>Balanced Lanes:</strong> ${midCnt} Mid • ${laneCnt} Lane${flexCnt ? ` • ${flexCnt} Flex` : ""}`;
+  } else {
+    el.className = "draft-lane-balance";
+    el.innerHTML = `<strong>Blue Lanes:</strong> ${midCnt} Mid • ${laneCnt} Lane${flexCnt ? ` • ${flexCnt} Flex` : ""}`;
+  }
 }
 
 function renderAssignHint() {
@@ -659,7 +700,14 @@ function renderBrawlerGrid() {
   const takenMap = getTakenMap();
   const q = STATE.searchQuery.trim().toUpperCase();
 
-  const filtered = STATE.brawlers.filter((b) => !q || b.name.includes(q));
+  const filtered = STATE.brawlers.filter((b) => {
+    if (q && !b.name.includes(q)) return false;
+    if (STATE.laneFilter !== "all" && typeof BV.getBrawlerLaneRole === "function") {
+      const lr = BV.getBrawlerLaneRole(b.name, b.class_name);
+      if (lr.role !== STATE.laneFilter) return false;
+    }
+    return true;
+  });
   if (!filtered.length) {
     const empty = document.createElement("div");
     empty.className = "empty-state";
@@ -982,7 +1030,11 @@ async function requestRecommendations() {
       nameRow.className = "rec-name-row";
       const bName = document.createElement("span");
       bName.className = "rec-brawler-name";
-      bName.innerHTML = `${BV.esc(rec.brawler)}${isMyLv11 ? ' <span class="lv11-chip">LV11</span>' : ""}`;
+      const recBrawlerObj = getBrawlerByName(rec.brawler);
+      const recLane = typeof BV.getBrawlerLaneRole === "function"
+        ? BV.getBrawlerLaneRole(rec.brawler, recBrawlerObj?.class_name)
+        : null;
+      bName.innerHTML = `${BV.esc(rec.brawler)}${recLane ? ` <span class="lane-badge ${recLane.cls}" title="${BV.esc(recLane.fullLabel)}">${recLane.label}</span>` : ""}${isMyLv11 ? ' <span class="lv11-chip">LV11</span>' : ""}`;
       const winRate = document.createElement("span");
       winRate.className = "rec-winrate";
       winRate.textContent = `${rec.win_probability}%`;
@@ -1530,8 +1582,14 @@ async function downloadDraftBoardPng(triggerBtn = null) {
       ctx.lineWidth = 1.6;
       ctx.stroke();
 
-      // Brawler name & class
+      // Brawler name & class + Ranked lane role
       const info = pickName ? getBrawlerByName(pickName) : null;
+      const laneTag = pickName && typeof BV.getBrawlerLaneRole === "function"
+        ? BV.getBrawlerLaneRole(pickName, info?.class_name).fullLabel.toUpperCase()
+        : "";
+      const subText = pickName
+        ? [info?.class_name ? info.class_name.toUpperCase() : "", laneTag].filter(Boolean).join(" • ") || "RANKED PICK"
+        : "AWAITING PICK";
       const txtMaxW = w - 180;
       if (isBlue) {
         const tx = pX + pSz + 16;
@@ -1540,8 +1598,8 @@ async function downloadDraftBoardPng(triggerBtn = null) {
         ctx.font = pickName ? "800 22px 'Plus Jakarta Sans', system-ui, sans-serif" : "700 18px 'Plus Jakarta Sans', system-ui, sans-serif";
         ctx.fillText(pickName || "OPEN SLOT", tx, y + 39, txtMaxW);
         ctx.fillStyle = "#94a3b8";
-        ctx.font = "700 13px 'Plus Jakarta Sans', system-ui, sans-serif";
-        ctx.fillText(pickName ? (info?.class_name || "RANKED PICK").toUpperCase() : "AWAITING PICK", tx, y + 61, txtMaxW);
+        ctx.font = "700 12px 'Plus Jakarta Sans', system-ui, sans-serif";
+        ctx.fillText(subText, tx, y + 61, txtMaxW);
       } else {
         const tx = pX - 16;
         ctx.textAlign = "right";
@@ -1549,8 +1607,8 @@ async function downloadDraftBoardPng(triggerBtn = null) {
         ctx.font = pickName ? "800 22px 'Plus Jakarta Sans', system-ui, sans-serif" : "700 18px 'Plus Jakarta Sans', system-ui, sans-serif";
         ctx.fillText(pickName || "OPEN SLOT", tx, y + 39, txtMaxW);
         ctx.fillStyle = "#94a3b8";
-        ctx.font = "700 13px 'Plus Jakarta Sans', system-ui, sans-serif";
-        ctx.fillText(pickName ? (info?.class_name || "RANKED PICK").toUpperCase() : "AWAITING PICK", tx, y + 61, txtMaxW);
+        ctx.font = "700 12px 'Plus Jakarta Sans', system-ui, sans-serif";
+        ctx.fillText(subText, tx, y + 61, txtMaxW);
         ctx.textAlign = "left";
       }
     };
@@ -1799,6 +1857,14 @@ document.addEventListener("DOMContentLoaded", () => {
       STATE.assignMode = btn.dataset.target;
       syncAssignModeTabs();
       renderAssignHint();
+    });
+  });
+
+  document.querySelectorAll("[data-dlane]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      STATE.laneFilter = btn.dataset.dlane || "all";
+      document.querySelectorAll("[data-dlane]").forEach((b) => b.classList.toggle("active", b === btn));
+      renderBrawlerGrid();
     });
   });
 

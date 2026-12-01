@@ -567,7 +567,9 @@ async function loadCounterPicker() {
     return;
   }
 
-  box.innerHTML = `<div class="empty-card">Analyzing live matchups against ${CP_STATE.enemies.map(BV.esc).join(" + ")}...</div>`;
+  box.innerHTML = typeof BV.renderSkeleton === "function"
+    ? BV.renderSkeleton("counters")
+    : `<div class="empty-card">Analyzing live matchups against ${CP_STATE.enemies.map(BV.esc).join(" + ")}...</div>`;
   try {
     const results = await Promise.all(
       CP_STATE.enemies.map((nm) => fetchCounterData(nm, CP_STATE.selectedMap))

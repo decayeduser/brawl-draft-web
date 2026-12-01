@@ -2836,7 +2836,9 @@ async function runLookup(type, rawTag) {
   input.value = norm;
   btn.disabled = true;
   btn.textContent = "Searching...";
-  resultEl.innerHTML = `<div class="empty-card">Fetching live ${type} data for ${BV.esc(norm)}...</div>`;
+  resultEl.innerHTML = typeof BV.renderSkeleton === "function"
+    ? BV.renderSkeleton("profile")
+    : `<div class="empty-card">Fetching live ${type} data for ${BV.esc(norm)}...</div>`;
 
   try {
     if (type === "club") {

@@ -1265,7 +1265,7 @@ function renderCoachTabContent() {
   }
 
   if (COACH_STATE.subTab === "upgrade" && !isClub) {
-    slot.innerHTML = `<div id="coach-upgrade-slot" class="dyn-fade"><div class="empty-card">Loading Priority Level 11 Upgrades...</div></div>`;
+    slot.innerHTML = `<div id="coach-upgrade-slot" class="dyn-fade">${typeof BV.renderSkeleton === "function" ? BV.renderSkeleton("upgrade") : '<div class="empty-card">Loading Priority Level 11 Upgrades...</div>'}</div>`;
     ensureUpgradeGuideLoaded();
     return;
   }
@@ -1759,7 +1759,9 @@ async function loadCoachTarget(type, rawTag) {
   document.getElementById("coach-tag-input").value = norm;
   btn.disabled = true;
   btn.textContent = "Loading...";
-  ws.innerHTML = `<div class="empty-card">Loading live ${type} profile for ${BV.esc(norm)}...</div>`;
+  ws.innerHTML = typeof BV.renderSkeleton === "function"
+    ? BV.renderSkeleton("profile")
+    : `<div class="empty-card">Loading live ${type} profile for ${BV.esc(norm)}...</div>`;
 
   try {
     let data = null;

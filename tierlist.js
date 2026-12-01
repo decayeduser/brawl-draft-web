@@ -8,6 +8,7 @@ const TIER_STATE = {
   mode: "",
   map: "",
   search: "",
+  laneFilter: "all",
   tierData: null,
   playerLv11Set: new Set(),
 };
@@ -60,6 +61,7 @@ function openBrawlerModal(b) {
 
   const spPct = build.star_power_pct ? ` (${build.star_power_pct}%)` : "";
   const gdPct = build.gadget_pct ? ` (${build.gadget_pct}%)` : "";
+  const laneInfo = typeof BV.getBrawlerLaneRole === "function" ? BV.getBrawlerLaneRole(b.name) : null;
 
   content.innerHTML = `
     <div class="modal-head">
@@ -72,9 +74,10 @@ function openBrawlerModal(b) {
         <div class="upgrade-name-line">
           <h2 class="brawl-title modal-title">${BV.esc(b.name)}</h2>
           <span class="tier-pill tier-${b.tier.toLowerCase()}">${b.tier} TIER</span>
+          ${laneInfo ? `<span class="lane-badge ${laneInfo.cls}" title="${BV.esc(laneInfo.desc)}">${laneInfo.icon} ${laneInfo.fullLabel}</span>` : ""}
           ${isLv11 ? '<span class="lv11-chip">MY LV11</span>' : ""}
         </div>
-        <div class="modal-rank-line">Rank #${b.rank} • AI Meta Score ${b.meta_score}</div>
+        <div class="modal-rank-line">Rank #${b.rank} • AI Meta Score ${b.meta_score}${laneInfo ? ` • ${BV.esc(laneInfo.desc)}` : ""}</div>
       </div>
     </div>
 
@@ -121,7 +124,13 @@ function renderTierRows() {
 
   let totalShown = 0;
   ["S", "A", "B", "C", "D"].forEach((tierKey) => {
-    const items = (tiers[tierKey] || []).filter((b) => !q || b.name.includes(q));
+    const items = (tiers[tierKey] || []).filter((b) => {
+      if (q && !b.name.includes(q)) return false;
+      if (TIER_STATE.laneFilter !== "all" && typeof BV.getBrawlerLaneRole === "function") {
+        if (BV.getBrawlerLaneRole(b.name).role !== TIER_STATE.laneFilter) return false;
+      }
+      return true;
+    });
     if (!items.length) return;
     totalShown += items.length;
 
@@ -169,7 +178,9 @@ let tierReqId = 0;
 async function fetchTierList() {
   const myReq = ++tierReqId;
   const container = document.getElementById("tier-rows");
-  container.innerHTML = `<div class="empty-card">Calculating live AI Tier List...</div>`;
+  container.innerHTML = typeof BV.renderSkeleton === "function"
+    ? BV.renderSkeleton("tierlist")
+    : `<div class="empty-card">Calculating live AI Tier List...</div>`;
   const params = new URLSearchParams();
   if (TIER_STATE.mode) params.set("mode", TIER_STATE.mode);
   if (TIER_STATE.map) params.set("map", TIER_STATE.map);
@@ -236,6 +247,14 @@ document.addEventListener("DOMContentLoaded", async () => {
   document.getElementById("tier-search").addEventListener("input", (e) => {
     TIER_STATE.search = e.target.value;
     renderTierRows();
+  });
+
+  document.querySelectorAll("[data-tlane]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      TIER_STATE.laneFilter = btn.dataset.tlane || "all";
+      document.querySelectorAll("[data-tlane]").forEach((b) => b.classList.toggle("active", b === btn));
+      renderTierRows();
+    });
   });
 
   // Load saved player's Lv 11 highlight in background and react to account/tag changes

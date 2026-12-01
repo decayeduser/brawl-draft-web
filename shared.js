@@ -318,12 +318,42 @@ window.BV = (() => {
     return /^#[0-9a-fA-F]{6}$/.test(s) ? s : "#f8fafc";
   }
 
+  function getRecentPlayerSuggestions() {
+    const out = [];
+    const seen = new Set();
+    try {
+      const saved = getSavedTag();
+      if (saved) {
+        const cached = getCachedProfile(saved);
+        seen.add(saved);
+        out.push({ tag: saved, name: cached?.name || "My Saved Tag", icon_id: cached?.icon_id || 28000000, isSaved: true });
+      }
+      const raw = JSON.parse(localStorage.getItem("bv_recent_lookups") || "[]") || [];
+      for (const item of raw) {
+        if (!item || item.type !== "player" || !item.tag) continue;
+        const norm = normalizeTag(item.tag);
+        if (!norm || seen.has(norm)) continue;
+        seen.add(norm);
+        out.push({ tag: norm, name: item.name || norm, icon_id: item.icon_id || 0, isSaved: false });
+        if (out.length >= 5) break;
+      }
+    } catch {
+      // ignore storage errors
+    }
+    return out;
+  }
+
   function attachPlayerTagAutocomplete(inputEl, opts = {}) {
     if (!inputEl || inputEl.dataset.bvAcAttached === "1") return;
     inputEl.dataset.bvAcAttached = "1";
 
     const isEnabled = typeof opts.isEnabled === "function" ? opts.isEnabled : () => true;
-    const onConfirm = typeof opts.onConfirm === "function" ? opts.onConfirm : () => {};
+    const onConfirm =
+      typeof opts.onConfirm === "function"
+        ? opts.onConfirm
+        : typeof opts.onSelect === "function"
+          ? opts.onSelect
+          : () => {};
 
     const host = inputEl.parentElement;
     if (host && getComputedStyle(host).position === "static") {
@@ -338,6 +368,7 @@ window.BV = (() => {
     let timer = null;
     let reqSeq = 0;
     let lastMatch = null;
+    let activeIdx = -1;
 
     function positionMenu() {
       if (!host) return;
@@ -357,12 +388,80 @@ window.BV = (() => {
 
     function hideMenu() {
       menu.classList.add("hidden");
+      activeIdx = -1;
+    }
+
+    function getItems() {
+      return Array.from(menu.querySelectorAll(".bv-ac-item"));
+    }
+
+    function setActiveItem(idx) {
+      const items = getItems();
+      if (!items.length) {
+        activeIdx = -1;
+        return;
+      }
+      activeIdx = ((idx % items.length) + items.length) % items.length;
+      items.forEach((el, i) => {
+        el.classList.toggle("bv-ac-active", i === activeIdx);
+        el.setAttribute("aria-selected", i === activeIdx ? "true" : "false");
+      });
     }
 
     function showHtml(html) {
       positionMenu();
       menu.innerHTML = html;
       menu.classList.remove("hidden");
+      const items = getItems();
+      activeIdx = items.length ? 0 : -1;
+      if (activeIdx >= 0) setActiveItem(0);
+    }
+
+    function bindMenuClicks() {
+      getItems().forEach((btn, idx) => {
+        btn.addEventListener("mouseenter", () => setActiveItem(idx));
+        btn.addEventListener("mousedown", (e) => {
+          e.preventDefault();
+          const tag = btn.dataset.acTag;
+          if (!tag) return;
+          inputEl.value = tag;
+          hideMenu();
+          const payload = lastMatch && normalizeTag(lastMatch.tag) === normalizeTag(tag) ? lastMatch : null;
+          onConfirm(tag, payload);
+        });
+      });
+    }
+
+    function showRecentSuggestions() {
+      if (!isEnabled()) return;
+      const recents = getRecentPlayerSuggestions();
+      if (!recents.length) {
+        hideMenu();
+        return;
+      }
+      const rows = recents
+        .map(
+          (r) => `
+            <button type="button" class="bv-ac-item" data-ac-tag="${esc(r.tag)}">
+              ${
+                r.icon_id
+                  ? `<img src="${resolveProfileIconUrl(r.icon_id)}" alt="" class="bv-ac-icon" onerror="this.onerror=null;this.style.display='none'" />`
+                  : `<span class="bv-ac-icon bv-ac-icon-badge">${r.isSaved ? "★" : "⏱"}</span>`
+              }
+              <div class="bv-ac-info">
+                <div class="bv-ac-name-row">
+                  <strong class="bv-ac-name">${esc(r.name)}</strong>
+                  <span class="bv-ac-tag">${esc(r.tag)}</span>
+                </div>
+                <div class="bv-ac-meta">${r.isSaved ? "Saved BrawlVault ID" : "Recent search"}</div>
+              </div>
+              <span class="bv-ac-enter">↵</span>
+            </button>
+          `
+        )
+        .join("");
+      showHtml(`<div class="bv-ac-hdr">RECENT PLAYERS • ↑↓ TO NAVIGATE</div>${rows}`);
+      bindMenuClicks();
     }
 
     async function fetchPreview(norm) {
@@ -408,12 +507,7 @@ window.BV = (() => {
             <span class="bv-ac-enter">↵ Open</span>
           </button>
         `);
-        menu.querySelector(".bv-ac-item")?.addEventListener("mousedown", (e) => {
-          e.preventDefault();
-          inputEl.value = data.tag;
-          hideMenu();
-          onConfirm(data.tag, data);
-        });
+        bindMenuClicks();
       } catch (err) {
         if (mySeq !== reqSeq) return;
         lastMatch = null;
@@ -431,7 +525,8 @@ window.BV = (() => {
       const norm = normalizeTag(inputEl.value);
       if (!norm || norm.length < 4) {
         reqSeq += 1;
-        hideMenu();
+        if (!inputEl.value.trim()) showRecentSuggestions();
+        else hideMenu();
         return;
       }
       timer = setTimeout(() => fetchPreview(norm), 380);
@@ -442,7 +537,38 @@ window.BV = (() => {
         hideMenu();
         return;
       }
+      const isOpen = !menu.classList.contains("hidden");
+      const items = isOpen ? getItems() : [];
+      if (e.key === "ArrowDown" && isEnabled()) {
+        if (!isOpen && !inputEl.value.trim()) {
+          showRecentSuggestions();
+          e.preventDefault();
+          return;
+        }
+        if (items.length) {
+          e.preventDefault();
+          setActiveItem(activeIdx + 1);
+        }
+        return;
+      }
+      if (e.key === "ArrowUp" && isEnabled() && items.length) {
+        e.preventDefault();
+        setActiveItem(activeIdx <= 0 ? items.length - 1 : activeIdx - 1);
+        return;
+      }
       if (e.key === "Enter" && isEnabled()) {
+        if (isOpen && activeIdx >= 0 && items[activeIdx]) {
+          const pickedTag = items[activeIdx].dataset.acTag;
+          if (pickedTag) {
+            e.preventDefault();
+            clearTimeout(timer);
+            inputEl.value = pickedTag;
+            hideMenu();
+            const payload = lastMatch && normalizeTag(lastMatch.tag) === normalizeTag(pickedTag) ? lastMatch : null;
+            onConfirm(pickedTag, payload);
+            return;
+          }
+        }
         const norm = normalizeTag(inputEl.value);
         if (norm && norm.length >= 4) {
           e.preventDefault();
@@ -455,9 +581,14 @@ window.BV = (() => {
     });
 
     inputEl.addEventListener("focus", () => {
-      if (lastMatch && isEnabled() && normalizeTag(inputEl.value) === normalizeTag(lastMatch.tag)) {
+      if (!isEnabled()) return;
+      if (lastMatch && normalizeTag(inputEl.value) === normalizeTag(lastMatch.tag)) {
         positionMenu();
         menu.classList.remove("hidden");
+        return;
+      }
+      if (!inputEl.value.trim()) {
+        showRecentSuggestions();
       }
     });
 
@@ -1443,6 +1574,152 @@ window.BV = (() => {
       .trim();
   }
 
+  // ==================== SHIMMER SKELETON LOADERS ====================
+  function renderSkeleton(variant = "profile") {
+    if (variant === "tierlist") {
+      return `
+        <div class="bv-skel-stack" aria-busy="true" aria-label="Loading tier list">
+          ${[1, 2, 3]
+            .map(
+              () => `
+                <div class="bv-skel-tier-row">
+                  <div class="bv-skel bv-skel-tier-badge"></div>
+                  <div class="bv-skel-tile-grid">
+                    ${Array.from({ length: 8 }, () => `<div class="bv-skel bv-skel-tile"></div>`).join("")}
+                  </div>
+                </div>
+              `
+            )
+            .join("")}
+        </div>
+      `;
+    }
+    if (variant === "counters") {
+      return `
+        <div class="bv-skel-stack" aria-busy="true" aria-label="Loading counters">
+          <div class="bv-skel-row">
+            <div class="bv-skel bv-skel-avatar"></div>
+            <div style="flex:1;display:flex;flex-direction:column;gap:8px;">
+              <div class="bv-skel bv-skel-line" style="width:48%;height:18px;"></div>
+              <div class="bv-skel bv-skel-line" style="width:32%;height:12px;"></div>
+            </div>
+          </div>
+          <div class="bv-skel-cols-3">
+            ${[1, 2, 3]
+              .map(
+                () => `
+                  <div class="bv-skel-col">
+                    <div class="bv-skel bv-skel-line" style="width:65%;height:13px;"></div>
+                    <div class="bv-skel bv-skel-card-sm"></div>
+                    <div class="bv-skel bv-skel-card-sm"></div>
+                    <div class="bv-skel bv-skel-card-sm"></div>
+                  </div>
+                `
+              )
+              .join("")}
+          </div>
+        </div>
+      `;
+    }
+    if (variant === "upgrade") {
+      return `
+        <div class="bv-skel-grid-2" aria-busy="true" aria-label="Loading upgrade guide">
+          ${Array.from(
+            { length: 4 },
+            () => `
+              <div class="bv-skel-card">
+                <div class="bv-skel-row">
+                  <div class="bv-skel bv-skel-avatar-sm"></div>
+                  <div style="flex:1;display:flex;flex-direction:column;gap:7px;">
+                    <div class="bv-skel bv-skel-line" style="width:52%;height:15px;"></div>
+                    <div class="bv-skel bv-skel-line" style="width:36%;height:11px;"></div>
+                  </div>
+                </div>
+                <div class="bv-skel bv-skel-line" style="width:88%;height:12px;"></div>
+                <div class="bv-skel bv-skel-line" style="width:70%;height:12px;"></div>
+              </div>
+            `
+          ).join("")}
+        </div>
+      `;
+    }
+    // Default: "profile" (Lookup / Coach)
+    return `
+      <div class="panel bv-skel-stack" aria-busy="true" aria-label="Loading player profile">
+        <div class="bv-skel-row">
+          <div class="bv-skel bv-skel-avatar"></div>
+          <div style="flex:1;display:flex;flex-direction:column;gap:8px;">
+            <div class="bv-skel bv-skel-line" style="width:42%;height:22px;"></div>
+            <div class="bv-skel bv-skel-line" style="width:28%;height:13px;"></div>
+          </div>
+        </div>
+        <div class="bv-skel-kpi-grid">
+          ${Array.from({ length: 8 }, () => `<div class="bv-skel bv-skel-kpi"></div>`).join("")}
+        </div>
+      </div>
+    `;
+  }
+
+  // ==================== COMPETITIVE RANKED LANE ROLES ====================
+  const MID_BRAWLERS = new Set([
+    "8-BIT", "ANGELO", "BEA", "BELLE", "BO", "BROCK", "BYRON", "COLT",
+    "FINX", "GENE", "GUS", "JAE-YONG", "JANET", "LOLA", "MANDY", "NANI",
+    "PAM", "PEARL", "PENNY", "PIPER", "R-T",
+  ]);
+  const FLEX_BRAWLERS = new Set([
+    "AMBER", "BONNIE", "CARL", "CHARLIE", "COLETTE", "CROW", "EVE", "GALE",
+    "GRAY", "GRIFF", "JESSIE", "KIT", "LOU", "MAISIE", "MAX", "MEEPLE",
+    "MEG", "MR. P", "OTIS", "POCO", "RUFFS", "SPIKE", "SQUEAK", "STU",
+    "SURGE", "TARA",
+  ]);
+  const LANE_BRAWLERS = new Set([
+    "ALLI", "ASH", "BARLEY", "BERRY", "BIBI", "BULL", "BUSTER", "BUZZ",
+    "CHESTER", "CHUCK", "CLANCY", "CORDELIUS", "DARRYL", "DOUG", "DRACO",
+    "DYNAMIKE", "EDGAR", "EL PRIMO", "EMZ", "FANG", "FRANK", "GROM",
+    "HANK", "JACKY", "JUJU", "KAZE", "KENJI", "LARRY & LAWRIE", "LEON",
+    "LILY", "MELODIE", "MICO", "MOE", "MORTIS", "NITA", "OLLIE", "RICO",
+    "ROSA", "SAM", "SANDY", "SHADE", "SHELLY", "SPROUT", "TICK", "TRUNK",
+    "WILLOW",
+  ]);
+
+  const LANE_META = {
+    mid: {
+      role: "mid",
+      label: "MID",
+      icon: "🎯",
+      fullLabel: "Mid / Carrier",
+      cls: "lane-mid",
+      desc: "Holds center lane, pokes & anchors control",
+    },
+    lane: {
+      role: "lane",
+      label: "LANE",
+      icon: "⚔",
+      fullLabel: "Side Lane",
+      cls: "lane-side",
+      desc: "Wins wing 1v1s, pinches mid & pushes pressure",
+    },
+    flex: {
+      role: "flex",
+      label: "FLEX",
+      icon: "🔄",
+      fullLabel: "Flex (Mid / Lane)",
+      cls: "lane-flex",
+      desc: "Plays either Mid or Side Lane depending on draft",
+    },
+  };
+
+  function getBrawlerLaneRole(name, className = "") {
+    const nm = String(name || "").trim().toUpperCase();
+    if (MID_BRAWLERS.has(nm)) return LANE_META.mid;
+    if (LANE_BRAWLERS.has(nm)) return LANE_META.lane;
+    if (FLEX_BRAWLERS.has(nm)) return LANE_META.flex;
+    const cls = String(className || "").trim().toLowerCase();
+    if (cls.includes("marksman")) return LANE_META.mid;
+    if (cls.includes("tank") || cls.includes("assassin") || cls.includes("artillery")) return LANE_META.lane;
+    return LANE_META.flex;
+  }
+
   function esc(str) {
     return String(str ?? "")
       .replace(/&/g, "&amp;")
@@ -1480,6 +1757,9 @@ window.BV = (() => {
     resolveMapUrl,
     attachPlayerTagAutocomplete,
     triggerPwaInstall,
+    renderSkeleton,
+    LANE_META,
+    getBrawlerLaneRole,
     formatMode,
     esc,
   };

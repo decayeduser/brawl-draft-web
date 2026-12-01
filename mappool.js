@@ -474,17 +474,42 @@ window.BVMapPool = (function () {
             const draftUrl = `/drafting/?mode=${encodeURIComponent(m.mode)}&map=${encodeURIComponent(m.map)}`;
             const tierUrl = `/tierlist/?mode=${encodeURIComponent(m.mode)}&map=${encodeURIComponent(m.map)}`;
 
-            const ownedHtml = (m.owned_meta || []).length
-              ? m.owned_meta
+            const ownedMeta = m.owned_meta || [];
+            let mpMid = 0;
+            let mpLane = 0;
+            let mpFlex = 0;
+            if (typeof BV.getBrawlerLaneRole === "function") {
+              ownedMeta.forEach((b) => {
+                const lr = BV.getBrawlerLaneRole(b.name);
+                if (lr.role === "mid") mpMid += 1;
+                else if (lr.role === "lane") mpLane += 1;
+                else mpFlex += 1;
+              });
+            }
+            const laneGapHint =
+              ownedMeta.length >= 2 && typeof BV.getBrawlerLaneRole === "function"
+                ? mpMid + mpFlex === 0
+                  ? `<span class="mp-lane-warn">⚠ No Mid Lv 11</span>`
+                  : mpLane + mpFlex === 0
+                    ? `<span class="mp-lane-warn">⚠ No Side Lane Lv 11</span>`
+                    : `<span class="mp-lane-ok">🎯 ${mpMid + mpFlex} Mid · ⚔ ${mpLane + mpFlex} Lane</span>`
+                : "";
+
+            const ownedHtml = ownedMeta.length
+              ? ownedMeta
                   .slice(0, 6)
                   .map(
-                    (b) => `
-                      <span class="mp-b-chip mp-b-owned" title="${BV.esc(b.name)} • ${b.win_rate}% WR (${b.tier} Tier)">
+                    (b) => {
+                      const lr = typeof BV.getBrawlerLaneRole === "function" ? BV.getBrawlerLaneRole(b.name) : null;
+                      return `
+                      <span class="mp-b-chip mp-b-owned" title="${BV.esc(b.name)} • ${b.win_rate}% WR (${b.tier} Tier${lr ? ` • ${lr.fullLabel}` : ""})">
                         <img src="${BV.resolvePortraitUrl(b.portrait, b.id)}" alt="${BV.esc(b.name)}" loading="lazy" onerror="this.onerror=null;this.src='https://cdn.brawlify.com/brawlers/borderless/${b.id}.png'" />
                         <span>${BV.esc(b.name)}</span>
+                        ${lr ? `<span class="lane-dot ${lr.cls}">${lr.label}</span>` : ""}
                         <small>${b.win_rate}%</small>
                       </span>
-                    `
+                    `;
+                    }
                   )
                   .join("")
               : `<span class="mp-empty-inline">None owned at Level 11 — high ban/pick risk!</span>`;
@@ -524,6 +549,7 @@ window.BVMapPool = (function () {
                       <span>•</span>
                       <strong>${m.owned_meta_count} / 12 Meta Lv 11s</strong>
                       ${m.almost_ready_count > 0 ? `<span class="mp-almost-tag">⚡ ${m.almost_ready_count} at LV 9–10</span>` : ""}
+                      ${laneGapHint}
                     </div>
                   </div>
                 </div>
