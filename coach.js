@@ -2,12 +2,42 @@
 // BrawlVault AI Coach Hub (AI Chat + Goal Roadmap + Action Plan + Upgrade Guide)
 // ============================================================================
 
+function loadSavedUpgradeBudget() {
+  try {
+    const raw = localStorage.getItem("bv_upgrade_budget_v1");
+    const parsed = raw ? JSON.parse(raw) : {};
+    return {
+      coins: parsed.coins === "" || parsed.coins == null ? "" : String(Math.max(0, Number(parsed.coins) || 0)),
+      pp: parsed.pp === "" || parsed.pp == null ? "" : String(Math.max(0, Number(parsed.pp) || 0)),
+    };
+  } catch {
+    return { coins: "", pp: "" };
+  }
+}
+
+function saveUpgradeBudget(coins, pp) {
+  try {
+    localStorage.setItem("bv_upgrade_budget_v1", JSON.stringify({ coins, pp }));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+const _initBudget = loadSavedUpgradeBudget();
+
 const COACH_STATE = {
   type: "player",
   tag: "",
   subTab: "chat",
   upgradeFilter: "unlocked",
   upgradeSearch: "",
+  upgradeSort: "priority",
+  upgradeMode: "all",
+  upgradeModeCache: {},
+  upgradeModeLoading: false,
+  budgetCoins: _initBudget.coins,
+  budgetPp: _initBudget.pp,
+  affordableOnly: false,
   profile: null,
   upgradeData: null,
   messages: [],
@@ -679,6 +709,270 @@ function buildClubActionPlan(c) {
 }
 
 // ==================== FULL INTEGRATED UPGRADE GUIDE ====================
+const UPGRADE_RANKED_MODES = [
+  { id: "all", label: "All Modes (Overall)" },
+  { id: "gemGrab", label: "Gem Grab" },
+  { id: "brawlBall", label: "Brawl Ball" },
+  { id: "heist", label: "Heist" },
+  { id: "bounty", label: "Bounty" },
+  { id: "hotZone", label: "Hot Zone" },
+  { id: "knockout", label: "Knockout" },
+];
+
+async function selectUpgradeMode(modeId) {
+  COACH_STATE.upgradeMode = modeId || "all";
+  if (COACH_STATE.upgradeMode === "all" || COACH_STATE.upgradeModeCache[COACH_STATE.upgradeMode]) {
+    renderUpgradeListBody();
+    return;
+  }
+  const targetMode = COACH_STATE.upgradeMode;
+  COACH_STATE.upgradeModeLoading = true;
+  renderUpgradeListBody();
+  try {
+    const tl = await BV.apiFetch(`/api/v1/tierlist?mode=${encodeURIComponent(targetMode)}`);
+    const tiers = tl?.tiers || {};
+    const byName = new Map();
+    for (const tierKey of ["S", "A", "B", "C", "D"]) {
+      for (const item of tiers[tierKey] || []) {
+        byName.set(String(item.name || "").toUpperCase(), {
+          tier: item.tier || tierKey,
+          meta_score: Number(item.meta_score || 0),
+          win_rate: Number(item.win_rate || 50),
+          pick_rate: Number(item.pick_rate || 0),
+        });
+      }
+    }
+    COACH_STATE.upgradeModeCache[targetMode] = byName;
+  } catch {
+    COACH_STATE.upgradeModeCache[targetMode] = new Map();
+  } finally {
+    COACH_STATE.upgradeModeLoading = false;
+    renderUpgradeListBody();
+  }
+}
+
+function getEffectiveUpgradeItems() {
+  const raw = COACH_STATE.upgradeData?.recommendations || [];
+  const modeMap =
+    COACH_STATE.upgradeMode !== "all" ? COACH_STATE.upgradeModeCache[COACH_STATE.upgradeMode] : null;
+
+  return raw.map((r) => {
+    if (!modeMap || !modeMap.size) return r;
+    const m = modeMap.get(String(r.name || "").toUpperCase());
+    if (!m) return r;
+    const closenessBonus = r.current_power === 10 ? 6.0 : r.current_power === 9 ? 3.5 : 0.0;
+    const lockedPenalty = r.unlocked ? 0.0 : -12.0;
+    const prioScore = Number((m.meta_score + closenessBonus + lockedPenalty).toFixed(1));
+    const prioLabel =
+      m.tier === "S"
+        ? "MUST MAX"
+        : m.tier === "A"
+          ? "HIGH PRIORITY"
+          : m.tier === "B"
+            ? "SOLID PICK"
+            : "LOW PRIORITY";
+    return {
+      ...r,
+      tier: m.tier,
+      meta_score: m.meta_score,
+      win_rate: m.win_rate,
+      pick_rate: m.pick_rate,
+      priority_score: prioScore,
+      priority_label: prioLabel,
+    };
+  });
+}
+
+function renderUpgradeListBody() {
+  const bodyEl = document.getElementById("coach-upgrade-body");
+  const summaryEl = document.getElementById("coach-budget-summary");
+  if (!bodyEl) return;
+
+  if (COACH_STATE.upgradeModeLoading) {
+    bodyEl.innerHTML = `<div class="empty-card"><div class="ai-loading-pulse" style="justify-content:center;"><span class="pulse-dot"></span>Scoring upgrades for ${BV.esc(BV.formatMode(COACH_STATE.upgradeMode))} meta...</div></div>`;
+    return;
+  }
+
+  const all = getEffectiveUpgradeItems();
+  const hasBudgetCoins = COACH_STATE.budgetCoins !== "" && !Number.isNaN(Number(COACH_STATE.budgetCoins));
+  const hasBudgetPp = COACH_STATE.budgetPp !== "" && !Number.isNaN(Number(COACH_STATE.budgetPp));
+  const hasBudget = hasBudgetCoins || hasBudgetPp;
+  const availCoins = hasBudgetCoins ? Math.max(0, Number(COACH_STATE.budgetCoins)) : Infinity;
+  const availPp = hasBudgetPp ? Math.max(0, Number(COACH_STATE.budgetPp)) : Infinity;
+
+  const canAfford = (r) =>
+    r.unlocked && Number(r.coins_needed || 0) <= availCoins && Number(r.pp_needed || 0) <= availPp;
+
+  const q = COACH_STATE.upgradeSearch.trim().toUpperCase();
+  let filtered = all.filter((r) => {
+    if (q && !r.name.toUpperCase().includes(q)) return false;
+    if (COACH_STATE.upgradeFilter === "unlocked" && !r.unlocked) return false;
+    if (COACH_STATE.upgradeFilter === "close" && !(r.unlocked && (r.current_power === 9 || r.current_power === 10))) return false;
+    if (COACH_STATE.upgradeFilter === "low" && !(r.unlocked && r.current_power <= 8)) return false;
+    if (COACH_STATE.upgradeFilter === "locked" && r.unlocked) return false;
+    if (COACH_STATE.affordableOnly && hasBudget && !canAfford(r)) return false;
+    return true;
+  });
+
+  // Sort recommendations
+  const sortKey = COACH_STATE.upgradeSort || "priority";
+  filtered = [...filtered].sort((a, b) => {
+    if (sortKey === "cheapest") {
+      return (a.coins_needed - b.coins_needed) || (a.pp_needed - b.pp_needed) || (b.meta_score - a.meta_score);
+    }
+    if (sortKey === "meta") {
+      return (b.meta_score - a.meta_score) || (b.win_rate - a.win_rate);
+    }
+    if (sortKey === "winrate") {
+      return (b.win_rate - a.win_rate) || (b.meta_score - a.meta_score);
+    }
+    if (sortKey === "closest") {
+      return (b.current_power - a.current_power) || (b.meta_score - a.meta_score);
+    }
+    return (Number(b.unlocked) - Number(a.unlocked)) || (b.priority_score - a.priority_score);
+  });
+
+  // Update Budget Summary strip
+  if (summaryEl) {
+    const modeTag =
+      COACH_STATE.upgradeMode !== "all"
+        ? `<span class="stat-chip chip-pick">${BV.esc(BV.formatMode(COACH_STATE.upgradeMode))} Meta</span>`
+        : "";
+    if (hasBudget) {
+      // Greedy plan: pick highest-ranked unlocked upgrades that fit within remaining Coins & PP
+      const unlockedSorted = [...all]
+        .filter((r) => r.unlocked)
+        .sort((a, b) =>
+          sortKey === "cheapest"
+            ? (a.coins_needed - b.coins_needed) || (b.meta_score - a.meta_score)
+            : (b.priority_score - a.priority_score)
+        );
+      let remC = availCoins;
+      let remP = availPp;
+      const plan = [];
+      for (const r of unlockedSorted) {
+        if (r.coins_needed <= remC && r.pp_needed <= remP) {
+          plan.push(r);
+          if (Number.isFinite(remC)) remC -= r.coins_needed;
+          if (Number.isFinite(remP)) remP -= r.pp_needed;
+          if (plan.length >= 6) break;
+        }
+      }
+      const affordableCount = unlockedSorted.filter(canAfford).length;
+      if (plan.length) {
+        const namesList = plan.map((p) => `<strong>${BV.esc(p.name)}</strong>`).join(" + ");
+        const leftParts = [];
+        if (Number.isFinite(remC)) leftParts.push(`🪙 ${remC.toLocaleString()} left`);
+        if (Number.isFinite(remP)) leftParts.push(`⚡ ${remP.toLocaleString()} PP left`);
+        summaryEl.innerHTML = `
+          <div class="ug-budget-res ug-budget-ok">
+            <span>✅ You can max <strong>${plan.length}</strong> top brawler${plan.length === 1 ? "" : "s"} right now (${affordableCount} affordable total): ${namesList}${leftParts.length ? ` • <span class="muted-tag">${leftParts.join(" · ")}</span>` : ""}</span>
+            ${modeTag}
+          </div>
+        `;
+      } else {
+        const cheapestNext = unlockedSorted.reduce(
+          (best, r) => (!best || r.coins_needed < best.coins_needed ? r : best),
+          null
+        );
+        const needParts = [];
+        if (cheapestNext && Number.isFinite(availCoins) && cheapestNext.coins_needed > availCoins) {
+          needParts.push(`+${(cheapestNext.coins_needed - availCoins).toLocaleString()} 🪙`);
+        }
+        if (cheapestNext && Number.isFinite(availPp) && cheapestNext.pp_needed > availPp) {
+          needParts.push(`+${(cheapestNext.pp_needed - availPp).toLocaleString()} ⚡ PP`);
+        }
+        summaryEl.innerHTML = `
+          <div class="ug-budget-res ug-budget-short">
+            <span>⏳ No unlocked brawler fits your current budget yet${cheapestNext ? ` — closest is <strong>${BV.esc(cheapestNext.name)}</strong> (Lv ${cheapestNext.current_power} → 11, needs ${needParts.join(" & ") || "more resources"})` : ""}.</span>
+            ${modeTag}
+          </div>
+        `;
+      }
+    } else {
+      const top3 = filtered.filter((r) => r.unlocked).slice(0, 3);
+      const t3Coins = top3.reduce((acc, r) => acc + Number(r.coins_needed || 0), 0);
+      const t3Pp = top3.reduce((acc, r) => acc + Number(r.pp_needed || 0), 0);
+      summaryEl.innerHTML = top3.length
+        ? `
+          <div class="ug-budget-res">
+            <span>📊 Top ${top3.length} shown (${top3.map((x) => `<strong>${BV.esc(x.name)}</strong>`).join(", ")}) need <strong>🪙 ${t3Coins.toLocaleString()} Coins</strong> &amp; <strong>⚡ ${t3Pp.toLocaleString()} PP</strong> total. Enter your Coins/PP above to highlight instant maxes!</span>
+            ${modeTag}
+          </div>
+        `
+        : modeTag
+          ? `<div class="ug-budget-res">${modeTag}</div>`
+          : "";
+    }
+  }
+
+  bodyEl.innerHTML = `
+    <div class="upgrade-grid">
+      ${
+        filtered.length
+          ? filtered
+              .map((r, idx) => {
+                const b = r.build || {};
+                const affordable = hasBudget && canAfford(r);
+                const shortCoins = hasBudget && r.unlocked && Number.isFinite(availCoins) ? Math.max(0, r.coins_needed - availCoins) : 0;
+                const shortPp = hasBudget && r.unlocked && Number.isFinite(availPp) ? Math.max(0, r.pp_needed - availPp) : 0;
+                const budgetBadge = affordable
+                  ? `<span class="ug-afford-badge">✓ CAN MAX NOW</span>`
+                  : hasBudget && r.unlocked && (shortCoins > 0 || shortPp > 0)
+                    ? `<span class="ug-short-badge">Need ${[shortCoins > 0 ? `+${shortCoins.toLocaleString()} 🪙` : "", shortPp > 0 ? `+${shortPp.toLocaleString()} ⚡` : ""].filter(Boolean).join(" · ")}</span>`
+                    : "";
+
+                const mapsHtml = (r.best_maps || [])
+                  .slice(0, 3)
+                  .map(
+                    (m) =>
+                      `<a href="/tierlist/?map=${encodeURIComponent(m.map)}" class="mini-map-chip mini-map-link" title="Open ${BV.esc(m.map)} Tier List">${BV.esc(m.map)}</a>`
+                  )
+                  .join("");
+                return `
+                  <article class="upgrade-card ${affordable ? "ug-card-affordable" : ""}">
+                    <div class="upgrade-card-head">
+                      <div class="upgrade-identity">
+                        <span class="upgrade-rank">#${idx + 1}</span>
+                        <img src="${BV.resolvePortraitUrl(r.portrait, r.id)}" alt="${BV.esc(r.name)}" loading="lazy" onerror="this.onerror=null;this.src='https://cdn.brawlify.com/brawlers/borderless/${r.id}.png'" />
+                        <div>
+                          <div class="upgrade-name-line">
+                            <span class="upgrade-name">${BV.esc(r.name)}</span>
+                            <span class="tier-pill tier-${r.tier.toLowerCase()}">${r.tier}</span>
+                          </div>
+                          <div class="upgrade-level-row">
+                            <span class="level-tag">${r.unlocked ? `Lv ${r.current_power} → 11` : "Not Unlocked"}</span>
+                            <span class="prio-tag prio-${r.tier.toLowerCase()}">${BV.esc(r.priority_label)}</span>
+                          </div>
+                        </div>
+                      </div>
+                      <div class="upgrade-meta-nums">
+                        <div class="meta-num"><span>WR</span><strong>${r.win_rate}%</strong></div>
+                        <div class="meta-num"><span>AI</span><strong>${r.meta_score}</strong></div>
+                      </div>
+                    </div>
+                    <div class="upgrade-cost-row">
+                      <span class="cost-chip cost-coins">🪙 ${r.coins_needed.toLocaleString()}</span>
+                      <span class="cost-chip cost-pp">⚡ ${r.pp_needed.toLocaleString()} PP</span>
+                      ${budgetBadge}
+                    </div>
+                    <div class="build-box">
+                      <div class="build-title">PRO META BUILD${b.pro_samples ? `<span class="build-sample">${b.pro_samples} pros</span>` : ""}</div>
+                      <div class="build-row"><span class="build-key">★ SP</span><span class="build-val">${BV.esc(b.star_power || "N/A")}${b.owns_star_power ? '<span class="owned-badge">✓</span>' : ""}</span></div>
+                      <div class="build-row"><span class="build-key">⚙ Gadget</span><span class="build-val">${BV.esc(b.gadget || "N/A")}${b.owns_gadget ? '<span class="owned-badge">✓</span>' : ""}</span></div>
+                      <div class="build-row"><span class="build-key">⛨ Gears</span><span class="build-val">${BV.esc((b.gears || []).join(" + "))}</span></div>
+                    </div>
+                    ${mapsHtml ? `<div class="upgrade-maps"><span class="maps-lbl">Best maps:</span>${mapsHtml}</div>` : ""}
+                  </article>
+                `;
+              })
+              .join("")
+          : `<div class="empty-card">No brawlers match your current filter${COACH_STATE.affordableOnly ? " &amp; budget" : ""}.</div>`
+      }
+    </div>
+  `;
+}
+
 function renderEmbeddedUpgradeGuide() {
   const box = document.getElementById("coach-upgrade-slot");
   if (!box) return;
@@ -689,16 +983,6 @@ function renderEmbeddedUpgradeGuide() {
   }
 
   const all = u.recommendations || [];
-  const q = COACH_STATE.upgradeSearch.trim().toUpperCase();
-  const filtered = all.filter((r) => {
-    if (q && !r.name.toUpperCase().includes(q)) return false;
-    if (COACH_STATE.upgradeFilter === "unlocked") return r.unlocked;
-    if (COACH_STATE.upgradeFilter === "close") return r.unlocked && (r.current_power === 9 || r.current_power === 10);
-    if (COACH_STATE.upgradeFilter === "low") return r.unlocked && r.current_power <= 8;
-    if (COACH_STATE.upgradeFilter === "locked") return !r.unlocked;
-    return true;
-  });
-
   const unlockedCnt = all.filter((r) => r.unlocked).length;
   const closeCnt = all.filter((r) => r.unlocked && (r.current_power === 9 || r.current_power === 10)).length;
   const lowCnt = all.filter((r) => r.unlocked && r.current_power <= 8).length;
@@ -769,6 +1053,10 @@ function renderEmbeddedUpgradeGuide() {
     `
     : "";
 
+  const modeOpts = UPGRADE_RANKED_MODES.map(
+    (m) => `<option value="${m.id}" ${COACH_STATE.upgradeMode === m.id ? "selected" : ""}>${BV.esc(m.label)}</option>`
+  ).join("");
+
   box.innerHTML = `
     <div class="low-data-notice" style="margin-bottom:12px;text-align:left;line-height:1.5;">
       <strong>★ Ranked Rule:</strong> Only <strong>Power 11</strong> brawlers can be played in Ranked (Lv 10 &amp; under are locked).
@@ -776,87 +1064,121 @@ function renderEmbeddedUpgradeGuide() {
       <strong>💡 Drop Strategy:</strong> Upgrading a brawler to <strong>Power 9</strong> unlocks its Star Powers &amp; Gadgets in <strong>Starr Drops &amp; Chaos Drops</strong> for free pulls — finish your main Ranked carries to Lv 11 first!
     </div>
     ${spikesHtml}
-    <div class="explorer-toolbar">
+
+    <!-- Resource Budget Calculator -->
+    <section class="panel ug-budget-panel">
+      <div class="ug-budget-row">
+        <div class="ug-budget-title-block">
+          <div class="verdict-eyebrow" style="margin:0;">🪙 RESOURCE BUDGET CALCULATOR</div>
+          <span class="muted-tag" style="font-size:12px;">Enter your Coins &amp; Power Points to highlight who you can max right now</span>
+        </div>
+        <div class="ug-budget-inputs">
+          <label class="ug-input-chip">
+            <span>🪙 Coins</span>
+            <input type="number" id="coach-budget-coins" min="0" step="250" placeholder="e.g. 6000" value="${BV.esc(COACH_STATE.budgetCoins)}" />
+          </label>
+          <label class="ug-input-chip">
+            <span>⚡ Power Pts</span>
+            <input type="number" id="coach-budget-pp" min="0" step="100" placeholder="e.g. 2500" value="${BV.esc(COACH_STATE.budgetPp)}" />
+          </label>
+          <button type="button" id="coach-afford-toggle" class="filter-pill ${COACH_STATE.affordableOnly ? "active" : ""}">✓ Affordable Only</button>
+          <button type="button" id="coach-budget-clear" class="btn btn-ghost btn-sm" title="Clear budget">Clear</button>
+        </div>
+      </div>
+      <div id="coach-budget-summary"></div>
+    </section>
+
+    <!-- Filter, Mode & Sort Toolbar -->
+    <div class="explorer-toolbar ug-toolbar">
       <div class="filter-pills">
         <button type="button" class="filter-pill ${COACH_STATE.upgradeFilter === "unlocked" ? "active" : ""}" data-ufilter="unlocked">All Under Lv 11 (${unlockedCnt})</button>
         <button type="button" class="filter-pill ${COACH_STATE.upgradeFilter === "close" ? "active" : ""}" data-ufilter="close">Lv 9–10 (${closeCnt})</button>
         <button type="button" class="filter-pill ${COACH_STATE.upgradeFilter === "low" ? "active" : ""}" data-ufilter="low">Lv 1–8 (${lowCnt})</button>
         <button type="button" class="filter-pill ${COACH_STATE.upgradeFilter === "locked" ? "active" : ""}" data-ufilter="locked">Locked (${lockedCnt})</button>
       </div>
-      <div class="explorer-controls">
+      <div class="explorer-controls ug-controls">
+        <select id="coach-upgrade-mode" class="select-input ug-select" aria-label="Filter by Ranked mode">${modeOpts}</select>
+        <select id="coach-upgrade-sort" class="select-input ug-select" aria-label="Sort upgrades">
+          <option value="priority" ${COACH_STATE.upgradeSort === "priority" ? "selected" : ""}>Sort: AI Priority</option>
+          <option value="meta" ${COACH_STATE.upgradeSort === "meta" ? "selected" : ""}>Sort: Highest AI Score</option>
+          <option value="cheapest" ${COACH_STATE.upgradeSort === "cheapest" ? "selected" : ""}>Sort: Cheapest to Max</option>
+          <option value="winrate" ${COACH_STATE.upgradeSort === "winrate" ? "selected" : ""}>Sort: Highest Win Rate</option>
+          <option value="closest" ${COACH_STATE.upgradeSort === "closest" ? "selected" : ""}>Sort: Closest to Lv 11</option>
+        </select>
         <input type="search" id="coach-upgrade-search" class="search-input" placeholder="Filter brawler..." value="${BV.esc(COACH_STATE.upgradeSearch)}" />
       </div>
     </div>
 
-    <div class="upgrade-grid">
-      ${
-        filtered.length
-          ? filtered
-              .map((r, idx) => {
-                const b = r.build || {};
-                const mapsHtml = (r.best_maps || [])
-                  .slice(0, 3)
-                  .map((m) => `<span class="mini-map-chip">${BV.esc(m.map)}</span>`)
-                  .join("");
-                return `
-                  <article class="upgrade-card">
-                    <div class="upgrade-card-head">
-                      <div class="upgrade-identity">
-                        <span class="upgrade-rank">#${idx + 1}</span>
-                        <img src="${BV.resolvePortraitUrl(r.portrait, r.id)}" alt="${BV.esc(r.name)}" loading="lazy" onerror="this.onerror=null;this.src='https://cdn.brawlify.com/brawlers/borderless/${r.id}.png'" />
-                        <div>
-                          <div class="upgrade-name-line">
-                            <span class="upgrade-name">${BV.esc(r.name)}</span>
-                            <span class="tier-pill tier-${r.tier.toLowerCase()}">${r.tier}</span>
-                          </div>
-                          <div class="upgrade-level-row">
-                            <span class="level-tag">${r.unlocked ? `Lv ${r.current_power} → 11` : "Not Unlocked"}</span>
-                            <span class="prio-tag prio-${r.tier.toLowerCase()}">${BV.esc(r.priority_label)}</span>
-                          </div>
-                        </div>
-                      </div>
-                      <div class="upgrade-meta-nums">
-                        <div class="meta-num"><span>WR</span><strong>${r.win_rate}%</strong></div>
-                        <div class="meta-num"><span>Pick</span><strong>${r.pick_rate}%</strong></div>
-                      </div>
-                    </div>
-                    <div class="upgrade-cost-row">
-                      <span class="cost-chip cost-coins">🪙 ${r.coins_needed.toLocaleString()}</span>
-                      <span class="cost-chip cost-pp">⚡ ${r.pp_needed.toLocaleString()} PP</span>
-                    </div>
-                    <div class="build-box">
-                      <div class="build-title">PRO META BUILD${b.pro_samples ? `<span class="build-sample">${b.pro_samples} pros</span>` : ""}</div>
-                      <div class="build-row"><span class="build-key">★ SP</span><span class="build-val">${BV.esc(b.star_power || "N/A")}${b.owns_star_power ? '<span class="owned-badge">✓</span>' : ""}</span></div>
-                      <div class="build-row"><span class="build-key">⚙ Gadget</span><span class="build-val">${BV.esc(b.gadget || "N/A")}${b.owns_gadget ? '<span class="owned-badge">✓</span>' : ""}</span></div>
-                      <div class="build-row"><span class="build-key">⛨ Gears</span><span class="build-val">${BV.esc((b.gears || []).join(" + "))}</span></div>
-                    </div>
-                    ${mapsHtml ? `<div class="upgrade-maps"><span class="maps-lbl">Best maps:</span>${mapsHtml}</div>` : ""}
-                  </article>
-                `;
-              })
-              .join("")
-          : `<div class="empty-card">No brawlers match this filter.</div>`
-      }
-    </div>
+    <div id="coach-upgrade-body"></div>
   `;
 
   box.querySelectorAll("[data-ufilter]").forEach((btn) => {
     btn.addEventListener("click", () => {
       COACH_STATE.upgradeFilter = btn.dataset.ufilter;
-      renderEmbeddedUpgradeGuide();
+      box.querySelectorAll("[data-ufilter]").forEach((b) => b.classList.toggle("active", b === btn));
+      renderUpgradeListBody();
     });
   });
+
+  const coinsEl = document.getElementById("coach-budget-coins");
+  const ppEl = document.getElementById("coach-budget-pp");
+  const affordBtn = document.getElementById("coach-afford-toggle");
+  const clearBudgetBtn = document.getElementById("coach-budget-clear");
+
+  const onBudgetChange = () => {
+    COACH_STATE.budgetCoins = coinsEl ? coinsEl.value.trim() : "";
+    COACH_STATE.budgetPp = ppEl ? ppEl.value.trim() : "";
+    saveUpgradeBudget(COACH_STATE.budgetCoins, COACH_STATE.budgetPp);
+    renderUpgradeListBody();
+  };
+  if (coinsEl) coinsEl.addEventListener("input", onBudgetChange);
+  if (ppEl) ppEl.addEventListener("input", onBudgetChange);
+
+  if (affordBtn) {
+    affordBtn.addEventListener("click", () => {
+      COACH_STATE.affordableOnly = !COACH_STATE.affordableOnly;
+      affordBtn.classList.toggle("active", COACH_STATE.affordableOnly);
+      renderUpgradeListBody();
+    });
+  }
+  if (clearBudgetBtn) {
+    clearBudgetBtn.addEventListener("click", () => {
+      COACH_STATE.budgetCoins = "";
+      COACH_STATE.budgetPp = "";
+      COACH_STATE.affordableOnly = false;
+      if (coinsEl) coinsEl.value = "";
+      if (ppEl) ppEl.value = "";
+      if (affordBtn) affordBtn.classList.remove("active");
+      saveUpgradeBudget("", "");
+      renderUpgradeListBody();
+    });
+  }
+
+  const modeEl = document.getElementById("coach-upgrade-mode");
+  if (modeEl) {
+    modeEl.addEventListener("change", (e) => selectUpgradeMode(e.target.value));
+  }
+
+  const sortEl = document.getElementById("coach-upgrade-sort");
+  if (sortEl) {
+    sortEl.addEventListener("change", (e) => {
+      COACH_STATE.upgradeSort = e.target.value;
+      renderUpgradeListBody();
+    });
+  }
+
   const sEl = document.getElementById("coach-upgrade-search");
   if (sEl) {
     sEl.addEventListener("input", (e) => {
       COACH_STATE.upgradeSearch = e.target.value;
-      renderEmbeddedUpgradeGuide();
-      const fresh = document.getElementById("coach-upgrade-search");
-      if (fresh) {
-        fresh.focus();
-        fresh.setSelectionRange(fresh.value.length, fresh.value.length);
-      }
+      renderUpgradeListBody();
     });
+  }
+
+  if (COACH_STATE.upgradeMode !== "all" && !COACH_STATE.upgradeModeCache[COACH_STATE.upgradeMode]) {
+    selectUpgradeMode(COACH_STATE.upgradeMode);
+  } else {
+    renderUpgradeListBody();
   }
 }
 
