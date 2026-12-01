@@ -257,18 +257,55 @@ function deleteChatSession(chatId) {
   }
 }
 
+function exportActiveCoachNotes() {
+  const msgs = (COACH_STATE.messages || []).filter((m) => !m.loading && m.text);
+  if (!msgs.length) return;
+  const who = COACH_STATE.profile?.name || COACH_STATE.tag || "Player";
+  const tag = COACH_STATE.profile?.tag || COACH_STATE.tag || "";
+  const lines = [
+    `BrawlVault — Vault AI Coaching Notes`,
+    `Target: ${who} (${tag})`,
+    `Exported: ${new Date().toLocaleString()}`,
+    `${"=".repeat(52)}`,
+    "",
+  ];
+  [...msgs].reverse().forEach((m, idx) => {
+    lines.push(`[${idx + 1}] ${m.title || "Coaching Breakdown"}`);
+    lines.push("-".repeat(40));
+    lines.push(String(m.text || "").trim());
+    lines.push("");
+  });
+  const blob = new Blob([lines.join("\n")], { type: "text/plain;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  const safe = String(who).replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 24);
+  a.href = url;
+  a.download = `BrawlVault_Coach_${safe}.txt`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function clearAllCoachChats() {
+  const chats = loadAllChats();
+  if (!chats.length) return;
+  if (!window.confirm(`Clear all ${chats.length} saved Vault AI chat session${chats.length === 1 ? "" : "s"}?`)) return;
+  saveAllChats([]);
+  startNewChat();
+}
+
 function renderChatHistoryBar() {
   const bar = document.getElementById("coach-history-bar");
   if (!bar) return;
   const chats = getChatsForTarget();
-  if (!chats.length) {
+  const hasExportable = (COACH_STATE.messages || []).some((m) => !m.loading && m.text);
+  if (!chats.length && !hasExportable) {
     bar.innerHTML = "";
     bar.classList.add("hidden");
     return;
   }
   bar.classList.remove("hidden");
   bar.innerHTML = `
-    <span class="coach-history-lbl">Account Chats:</span>
+    <span class="coach-history-lbl">Saved Chats:</span>
     <div class="coach-history-list">
       ${chats
         .slice(0, 10)
@@ -287,6 +324,10 @@ function renderChatHistoryBar() {
         })
         .join("")}
     </div>
+    <div class="coach-history-actions">
+      ${hasExportable ? `<button type="button" id="coach-export-notes-btn" class="btn btn-ghost btn-sm" title="Download this coaching session as a text file">⬇ Export</button>` : ""}
+      ${chats.length ? `<button type="button" id="coach-clear-all-btn" class="btn btn-ghost btn-sm" title="Clear all saved chat history">🗑 Clear</button>` : ""}
+    </div>
   `;
 
   bar.querySelectorAll(".coach-history-open").forEach((btn) => {
@@ -298,6 +339,8 @@ function renderChatHistoryBar() {
       deleteChatSession(btn.dataset.delChat);
     });
   });
+  document.getElementById("coach-export-notes-btn")?.addEventListener("click", exportActiveCoachNotes);
+  document.getElementById("coach-clear-all-btn")?.addEventListener("click", clearAllCoachChats);
 }
 
 function updateCoachQuotaBadge() {

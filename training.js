@@ -23,7 +23,68 @@ const TR_STATE = {
   sparringText: "",
   sparringError: "",
   sparringNeedsAuth: false,
+  leaderboardScope: "friends",
+  leaderboardData: null,
+  leaderboardLoading: false,
+  leaderboardError: "",
 };
+
+function getWeakestModeEntry() {
+  if (Array.isArray(TR_STATE.weakModes) && TR_STATE.weakModes.length) {
+    return TR_STATE.weakModes[0];
+  }
+  // Fallback from recent attempts if user has < 2 attempts in any mode
+  const byMode = new Map();
+  for (const a of TR_STATE.recentAttempts || []) {
+    if (!a?.mode) continue;
+    const rec = byMode.get(a.mode) || { mode: a.mode, correct: 0, total: 0 };
+    rec.total += 1;
+    if (a.is_correct) rec.correct += 1;
+    byMode.set(a.mode, rec);
+  }
+  const list = Array.from(byMode.values())
+    .map((m) => ({ ...m, accuracy: Math.round((m.correct / Math.max(1, m.total)) * 100) }))
+    .sort((a, b) => a.accuracy - b.accuracy || b.total - a.total);
+  return list[0] || null;
+}
+
+function startWeakestModeDrill(modeId) {
+  if (!modeId) return;
+  TR_STATE.mode = modeId;
+  TR_STATE.drill = "draft-quiz";
+  TR_STATE.quizInitialized = true;
+  document.querySelectorAll("[data-drill]").forEach((b) => {
+    b.classList.toggle("active", b.dataset.drill === "draft-quiz");
+  });
+  document.getElementById("training-coach-panel")?.classList.add("hidden");
+  document.getElementById("training-workspace")?.classList.remove("hidden");
+  loadNextDraftQuestion();
+}
+
+let lbReqSeq = 0;
+async function loadTrainingLeaderboard(scope = TR_STATE.leaderboardScope) {
+  const mySeq = ++lbReqSeq;
+  TR_STATE.leaderboardScope = scope === "global" ? "global" : "friends";
+  TR_STATE.leaderboardLoading = true;
+  TR_STATE.leaderboardError = "";
+  if (TR_STATE.drill === "leaderboard") renderTrainingWorkspace();
+  try {
+    await BV.authReady;
+    const data = await BV.apiFetch(
+      `/api/v1/training/leaderboard?scope=${encodeURIComponent(TR_STATE.leaderboardScope)}`
+    );
+    if (mySeq !== lbReqSeq) return;
+    TR_STATE.leaderboardData = data;
+  } catch (err) {
+    if (mySeq !== lbReqSeq) return;
+    TR_STATE.leaderboardError = err?.message || "Could not load Training Leaderboard right now.";
+  } finally {
+    if (mySeq === lbReqSeq) {
+      TR_STATE.leaderboardLoading = false;
+      if (TR_STATE.drill === "leaderboard") renderTrainingWorkspace();
+    }
+  }
+}
 
 async function runSparringReview() {
   await BV.authReady;
@@ -231,8 +292,106 @@ function renderTrainingWorkspace() {
   const ws = document.getElementById("training-workspace");
   if (!ws) return;
 
+  if (TR_STATE.drill === "leaderboard") {
+    const scope = TR_STATE.leaderboardScope;
+    const data = TR_STATE.leaderboardData;
+    const entries = Array.isArray(data?.entries) ? data.entries : [];
+    const needsAuth = scope === "friends" && (!BV.getAuthUser() || data?.requires_auth);
+
+    let bodyHtml = "";
+    if (needsAuth) {
+      bodyHtml = `
+        ${BV.renderAiAuthGate(
+          "Sign in for Friends Training Leaderboard",
+          "Sign in with Google to compare your Draft Trainer streak and accuracy against your BrawlVault friends."
+        )}
+        <div style="margin-top:12px;text-align:center;">
+          <button type="button" id="lb-switch-global-btn" class="btn btn-ghost btn-sm">🌍 View Global Top Trainers Instead →</button>
+        </div>
+      `;
+    } else if (TR_STATE.leaderboardLoading) {
+      bodyHtml = `<div class="ai-coach-output"><div class="ai-loading-pulse"><span class="pulse-dot"></span>Loading ${scope === "friends" ? "Friends" : "Global"} Training Leaderboard...</div></div>`;
+    } else if (TR_STATE.leaderboardError) {
+      bodyHtml = `<div class="empty-card error-card">${BV.esc(TR_STATE.leaderboardError)}</div>`;
+    } else if (!entries.length) {
+      bodyHtml = `<div class="empty-card">No training scores recorded yet! Complete 3+ rounds in <strong>🎯 Draft Trainer</strong> to appear on the leaderboard.</div>`;
+    } else {
+      const rankBadge = (idx) =>
+        idx === 0 ? "🥇" : idx === 1 ? "🥈" : idx === 2 ? "🥉" : `#${idx + 1}`;
+      bodyHtml = `
+        <div class="tr-lb-list">
+          ${entries
+            .map((e, idx) => {
+              const tagLink = e.brawl_tag
+                ? `<a href="/lookup/?player=${encodeURIComponent(e.brawl_tag)}" class="tr-lb-tag">${BV.esc(e.brawl_tag)}${e.tag_verified ? " ✓" : ""}</a>`
+                : `<span class="muted-tag" style="font-size:11px;">No tag linked</span>`;
+              const avatarHtml = e.avatar_url
+                ? `<img src="${BV.esc(e.avatar_url)}" alt="" class="tr-lb-avatar" referrerpolicy="no-referrer" onerror="this.style.display='none'" />`
+                : `<span class="tr-lb-avatar tr-lb-avatar-fallback">${BV.esc((e.display_name || "P").slice(0, 1).toUpperCase())}</span>`;
+              return `
+                <div class="tr-lb-row ${e.is_self ? "tr-lb-self" : ""}">
+                  <div class="tr-lb-rank">${rankBadge(idx)}</div>
+                  <div class="tr-lb-user">
+                    ${avatarHtml}
+                    <div class="tr-lb-ident">
+                      <strong>${BV.esc(e.display_name)}${e.is_self ? ' <span class="lv11-chip">YOU</span>' : ""}</strong>
+                      ${tagLink}
+                    </div>
+                  </div>
+                  <div class="tr-lb-metrics">
+                    <div class="tr-lb-stat"><span>Best</span><strong class="gold-text">🔥 ${e.best}</strong></div>
+                    <div class="tr-lb-stat"><span>Streak</span><strong>${e.streak}</strong></div>
+                    <div class="tr-lb-stat"><span>Accuracy</span><strong class="${e.accuracy >= 65 ? "green-text" : ""}">${e.total > 0 ? `${e.accuracy}%` : "--"}</strong></div>
+                    <div class="tr-lb-stat"><span>Drills</span><strong>${e.total}</strong></div>
+                  </div>
+                </div>
+              `;
+            })
+            .join("")}
+        </div>
+      `;
+    }
+
+    const addFriendsBanner =
+      scope === "friends" && !needsAuth && !TR_STATE.leaderboardLoading && Number(data?.friend_count || 0) === 0
+        ? `
+          <div class="low-data-notice" style="margin-top:12px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+            <span>Add BrawlVault friends to compete head-to-head on streaks &amp; draft accuracy!</span>
+            <button type="button" id="lb-open-friends-btn" class="btn btn-gold btn-sm">👥 Manage Friends</button>
+          </div>
+        `
+        : "";
+
+    ws.innerHTML = `
+      <section class="panel dyn-fade">
+        <div class="coaching-header" style="margin-bottom:12px;">
+          <div>
+            <div class="verdict-eyebrow">🏆 DRAFT TRAINER RANKINGS • STREAK &amp; ACCURACY</div>
+            <h3 class="brawl-title coaching-heading">${scope === "friends" ? "Friends Training Leaderboard" : "Global Top Trainers"}</h3>
+          </div>
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <button type="button" class="filter-pill ${scope === "friends" ? "active" : ""}" data-lbscope="friends">👥 Friends</button>
+            <button type="button" class="filter-pill ${scope === "global" ? "active" : ""}" data-lbscope="global">🌍 Global</button>
+            <button type="button" id="lb-refresh-btn" class="btn btn-ghost btn-sm" title="Refresh leaderboard">↻</button>
+          </div>
+        </div>
+        ${bodyHtml}
+        ${addFriendsBanner}
+      </section>
+    `;
+
+    ws.querySelectorAll("[data-lbscope]").forEach((btn) => {
+      btn.addEventListener("click", () => loadTrainingLeaderboard(btn.dataset.lbscope));
+    });
+    document.getElementById("lb-refresh-btn")?.addEventListener("click", () => loadTrainingLeaderboard(scope));
+    document.getElementById("lb-switch-global-btn")?.addEventListener("click", () => loadTrainingLeaderboard("global"));
+    document.getElementById("lb-open-friends-btn")?.addEventListener("click", () => BV.openFriendsModal?.());
+    return;
+  }
+
   if (TR_STATE.drill === "sparring") {
     const missed = TR_STATE.recentAttempts.filter((a) => !a.is_correct);
+    const weakest = getWeakestModeEntry();
     const activeProfile = typeof COACH_STATE !== "undefined" && COACH_STATE.type === "player" ? COACH_STATE.profile : null;
     const recentLosses = ((activeProfile?.battle_stats?.recent_matches) || []).filter(
       (m) => String(m.result || "").toLowerCase() === "defeat"
@@ -251,15 +410,22 @@ function renderTrainingWorkspace() {
             <h3 class="brawl-title coaching-heading">Vault AI Sparring Review</h3>
             <p class="coaching-sub">Analyzes your <strong>recent Brawl Stars match losses</strong>${activeTag ? ` (${BV.esc(activeTag)})` : ""} and your Draft Trainer mistakes for 1-on-1 Ranked fixes.</p>
           </div>
-          <button type="button" id="run-sparring-btn" class="btn btn-gold" ${TR_STATE.sparringLoading ? "disabled" : ""}>
-            ${TR_STATE.sparringLoading ? "Analyzing..." : "✦ Analyze My Matches &amp; Drills"}
-          </button>
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            ${
+              weakest
+                ? `<button type="button" id="sparring-drill-weak-btn" class="btn btn-ghost btn-sm tr-weak-btn" data-weak-mode="${BV.esc(weakest.mode)}">🔥 Drill Weakest: ${BV.esc(BV.formatMode(weakest.mode))} (${weakest.accuracy}%)</button>`
+                : ""
+            }
+            <button type="button" id="run-sparring-btn" class="btn btn-gold" ${TR_STATE.sparringLoading ? "disabled" : ""}>
+              ${TR_STATE.sparringLoading ? "Analyzing..." : "✦ Analyze My Matches &amp; Drills"}
+            </button>
+          </div>
         </div>
 
         ${
           TR_STATE.weakModes.length
             ? `<div class="ai-coach-prompts" style="margin-bottom:12px;">${TR_STATE.weakModes
-                .map((m) => `<span class="stat-chip">${BV.esc(BV.formatMode(m.mode))}: ${m.accuracy}% (${m.correct}/${m.total})</span>`)
+                .map((m) => `<button type="button" class="stat-chip tr-mode-drill-chip" data-drill-mode="${BV.esc(m.mode)}" title="Click to drill ${BV.esc(BV.formatMode(m.mode))}">${BV.esc(BV.formatMode(m.mode))}: ${m.accuracy}% (${m.correct}/${m.total}) →</button>`)
                 .join("")}</div>`
             : ""
         }
@@ -333,12 +499,25 @@ function renderTrainingWorkspace() {
       </section>
     `;
     document.getElementById("run-sparring-btn")?.addEventListener("click", runSparringReview);
+    document.getElementById("sparring-drill-weak-btn")?.addEventListener("click", (e) => {
+      startWeakestModeDrill(e.currentTarget.dataset.weakMode);
+    });
+    ws.querySelectorAll("[data-drill-mode]").forEach((btn) => {
+      btn.addEventListener("click", () => startWeakestModeDrill(btn.dataset.drillMode));
+    });
     return;
   }
 
-  const modePills = QUIZ_MODES.map(
-    (m) => `<button type="button" class="filter-pill ${TR_STATE.mode === m.id ? "active" : ""}" data-qmode="${m.id}">${BV.esc(m.label)}</button>`
-  ).join("");
+  const weakestMode = getWeakestModeEntry();
+  const weakBtnHtml = weakestMode
+    ? `<button type="button" class="filter-pill tr-weak-btn ${TR_STATE.mode === weakestMode.mode ? "active" : ""}" id="quiz-drill-weak-btn" data-weak-mode="${BV.esc(weakestMode.mode)}" title="Target your lowest-accuracy Ranked mode">🔥 Drill Weakest: ${BV.esc(BV.formatMode(weakestMode.mode))} (${weakestMode.accuracy}%)</button>`
+    : "";
+
+  const modePills =
+    weakBtnHtml +
+    QUIZ_MODES.map(
+      (m) => `<button type="button" class="filter-pill ${TR_STATE.mode === m.id ? "active" : ""}" data-qmode="${m.id}">${BV.esc(m.label)}</button>`
+    ).join("");
   const phasePills = QUIZ_PHASES.map(
     (p) => `<button type="button" class="filter-pill ${TR_STATE.phase === p.id ? "active" : ""}" data-qphase="${p.id}">${BV.esc(p.label)}</button>`
   ).join("");
@@ -500,7 +679,7 @@ function renderTrainingWorkspace() {
         ? `<div class="ai-coach-prompts" style="margin-bottom:10px;">${TR_STATE.weakModes
           .map(
             (m) =>
-              `<span class="stat-chip">${BV.esc(BV.formatMode(m.mode))}: ${m.accuracy}% (${m.correct}/${m.total})</span>`
+              `<button type="button" class="stat-chip tr-mode-drill-chip" data-qmode="${BV.esc(m.mode)}" title="Click to drill ${BV.esc(BV.formatMode(m.mode))}">${BV.esc(BV.formatMode(m.mode))}: ${m.accuracy}% (${m.correct}/${m.total}) →</button>`
           )
           .join("")}</div>`
         : ""
@@ -536,6 +715,13 @@ function renderTrainingWorkspace() {
 }
 
 function bindModePills() {
+  document.getElementById("quiz-drill-weak-btn")?.addEventListener("click", (e) => {
+    const mode = e.currentTarget.dataset.weakMode;
+    if (mode) {
+      TR_STATE.mode = mode;
+      loadNextDraftQuestion();
+    }
+  });
   document.querySelectorAll("[data-qmode]").forEach((btn) => {
     btn.addEventListener("click", () => {
       TR_STATE.mode = btn.dataset.qmode;
@@ -566,6 +752,8 @@ function setActiveTrainingDrill(drillName) {
     if (drillName === "draft-quiz" && !TR_STATE.quizInitialized) {
       TR_STATE.quizInitialized = true;
       loadNextDraftQuestion();
+    } else if (drillName === "leaderboard") {
+      loadTrainingLeaderboard(TR_STATE.leaderboardScope);
     } else {
       renderTrainingWorkspace();
     }
@@ -584,6 +772,8 @@ document.addEventListener("DOMContentLoaded", async () => {
     setActiveTrainingDrill("draft-quiz");
   } else if (qTab === "sparring") {
     setActiveTrainingDrill("sparring");
+  } else if (qTab === "leaderboard") {
+    setActiveTrainingDrill("leaderboard");
   } else {
     setActiveTrainingDrill("ai-coach");
   }
@@ -594,6 +784,10 @@ document.addEventListener("DOMContentLoaded", async () => {
     TR_STATE.sparringNeedsAuth = false;
     TR_STATE.sparringText = "";
     TR_STATE.sparringError = "";
+    TR_STATE.leaderboardData = null;
     syncTrainingStatsFromServer();
+    if (TR_STATE.drill === "leaderboard") {
+      loadTrainingLeaderboard(TR_STATE.leaderboardScope);
+    }
   });
 });

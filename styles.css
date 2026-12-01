@@ -6908,3 +6908,35 @@ html, body {
 @media (max-width: 860px) {
   .cp-team-layout { grid-template-columns: 1fr; }
 }
+
+/* ============================================================================
+   Training Upgrades — Drill Weakest Mode, Leaderboard & Coach Chat Actions
+   ============================================================================ */
+.tr-weak-btn { border-color: rgba(251, 113, 133, 0.5) !important; background: rgba(251, 113, 133, 0.1) !important; color: #ff8aa6 !important; font-weight: 800; }
+.tr-weak-btn:hover, .tr-weak-btn.active { border-color: #fb7185 !important; background: rgba(251, 113, 133, 0.22) !important; color: #ffffff !important; }
+.tr-mode-drill-chip { cursor: pointer; font: inherit; transition: border-color 0.15s, color 0.15s; }
+.tr-mode-drill-chip:hover { border-color: var(--gold); color: var(--gold); }
+
+.tr-lb-list { display: flex; flex-direction: column; gap: 8px; }
+.tr-lb-row { display: flex; align-items: center; gap: 12px; padding: 10px 14px; border-radius: var(--radius-sm); background: rgba(255,255,255,0.03); border: 1px solid var(--border); flex-wrap: wrap; }
+.tr-lb-self { border-color: rgba(245, 183, 39, 0.55); background: rgba(245, 183, 39, 0.08); }
+.tr-lb-rank { width: 34px; text-align: center; font-size: 16px; font-weight: 800; flex-shrink: 0; }
+.tr-lb-user { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 170px; }
+.tr-lb-avatar { width: 34px; height: 34px; border-radius: 50%; object-fit: cover; flex-shrink: 0; border: 1.5px solid var(--border-strong); }
+.tr-lb-avatar-fallback { display: inline-flex; align-items: center; justify-content: center; background: var(--gold-soft); color: var(--gold); font-weight: 800; font-size: 14px; }
+.tr-lb-ident { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.tr-lb-ident strong { font-size: 14px; display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.tr-lb-tag { font-size: 11px; color: var(--blue); text-decoration: none; font-weight: 700; }
+.tr-lb-tag:hover { text-decoration: underline; }
+.tr-lb-metrics { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.tr-lb-stat { display: flex; flex-direction: column; align-items: flex-end; min-width: 48px; }
+.tr-lb-stat span { font-size: 10px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+.tr-lb-stat strong { font-size: 14px; }
+
+.coach-history-actions { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; flex-shrink: 0; }
+.coach-history-actions .btn { padding: 4px 9px; font-size: 11px; }
+
+@media (max-width: 600px) {
+  .tr-lb-metrics { width: 100%; justify-content: space-between; padding-top: 6px; border-top: 1px solid var(--border); }
+  .tr-lb-stat { align-items: flex-start; }
+}
