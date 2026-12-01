@@ -7016,3 +7016,29 @@ html, body {
 .rk-legendary { color: #fb7185; border-color: rgba(251, 113, 133, 0.55); background: rgba(251, 113, 133, 0.14); }
 .rk-masters { color: #facc15; border-color: rgba(250, 204, 21, 0.65); background: linear-gradient(135deg, rgba(250, 204, 21, 0.18), rgba(251, 113, 133, 0.14)); }
 .rk-pro { color: #34d399; border-color: rgba(52, 211, 153, 0.65); background: linear-gradient(135deg, rgba(52, 211, 153, 0.18), rgba(245, 183, 39, 0.14)); }
+
+/* ============================================================================
+   3-Player Squad Draft Sync (Drafting)
+   ============================================================================ */
+#draft-squad-toggle-btn.active { border-color: var(--gold); color: var(--gold); background: var(--gold-soft); }
+.draft-squad-drawer { margin-bottom: 14px; display: flex; flex-direction: column; gap: 12px; border-color: rgba(245, 183, 39, 0.3); }
+.squad-drawer-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.squad-slots-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.squad-slot-box { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border-radius: var(--radius-sm); background: rgba(255,255,255,0.03); border: 1px solid var(--border); }
+.squad-slot-tag { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 8px; font-size: 11px; font-weight: 800; color: var(--gold); background: var(--gold-soft); border: 1px solid rgba(245, 183, 39, 0.4); flex-shrink: 0; }
+.squad-slot-status { font-size: 12px; min-height: 24px; display: flex; align-items: center; }
+.squad-friends-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding-top: 8px; border-top: 1px solid var(--border); }
+.squad-friend-chip small { color: var(--muted); font-weight: 600; }
+
+.draft-squad-assignments { margin-top: 8px; padding: 9px 10px; border-radius: var(--radius-sm); background: rgba(56, 189, 248, 0.06); border: 1px solid rgba(56, 189, 248, 0.28); }
+.squad-assign-title { font-size: 10px; font-weight: 800; letter-spacing: 0.06em; color: var(--blue); margin-bottom: 6px; }
+.squad-assign-list { display: flex; flex-direction: column; gap: 5px; }
+.squad-assign-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 12px; }
+.squad-who { font-weight: 700; color: var(--text); }
+.squad-arrow { color: var(--muted); }
+.squad-ok-chip { margin-left: auto; font-size: 10px; font-weight: 800; padding: 1px 6px; border-radius: 999px; color: var(--green); background: rgba(52, 211, 153, 0.14); }
+.squad-warn-chip { margin-left: auto; font-size: 10px; font-weight: 800; padding: 1px 6px; border-radius: 999px; color: #fb7185; background: rgba(251, 113, 133, 0.14); }
+
+@media (max-width: 720px) {
+  .squad-slots-grid { grid-template-columns: 1fr; }
+}

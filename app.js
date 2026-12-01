@@ -18,6 +18,10 @@ const STATE = {
   searchQuery: "",
   laneFilter: "all",
   playerProfile: null,
+  squadProfiles: [null, null, null],
+  brawlerOwnersMap: new Map(),
+  squadFriends: [],
+  squadDrawerOpen: false,
   playerLevel11Set: new Set(),
   playerPowerMap: new Map(),
   lv11Only: true,
@@ -180,36 +184,302 @@ function findNextEmptySnakeSlot(startSlot) {
   return startSlot;
 }
 
-function applyPlayerProfile(profile) {
-  STATE.playerProfile = profile;
-  STATE.playerLevel11Set = new Set((profile?.power11_brawlers || []).map((n) => n.toUpperCase()));
+const DRAFT_SQUAD_STORAGE_KEY = "bv_draft_squad_v1";
+
+function getActiveSquadMembers() {
+  return STATE.squadProfiles
+    .map((prof, idx) => (prof ? { slot: idx + 1, prof } : null))
+    .filter(Boolean);
+}
+
+function saveSquadTeammateTags() {
+  try {
+    const tags = [
+      STATE.squadProfiles[1]?.tag ? BV.normalizeTag(STATE.squadProfiles[1].tag) : "",
+      STATE.squadProfiles[2]?.tag ? BV.normalizeTag(STATE.squadProfiles[2].tag) : "",
+    ];
+    if (tags[0] || tags[1]) {
+      localStorage.setItem(DRAFT_SQUAD_STORAGE_KEY, JSON.stringify(tags));
+    } else {
+      localStorage.removeItem(DRAFT_SQUAD_STORAGE_KEY);
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function loadSavedSquadTags() {
+  try {
+    const raw = localStorage.getItem(DRAFT_SQUAD_STORAGE_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed.slice(0, 2) : [];
+  } catch {
+    return [];
+  }
+}
+
+function rebuildSquadPool() {
+  const members = getActiveSquadMembers();
+  STATE.playerProfile = STATE.squadProfiles[0] || members[0]?.prof || null;
+  STATE.playerLevel11Set = new Set();
   STATE.playerPowerMap = new Map();
-  (profile?.brawlers || []).forEach((b) => {
-    STATE.playerPowerMap.set(b.name.toUpperCase(), b.power);
-  });
+  STATE.brawlerOwnersMap = new Map();
+
+  for (const m of members) {
+    const p11 = new Set((m.prof.power11_brawlers || []).map((n) => n.toUpperCase()));
+    p11.forEach((bn) => {
+      STATE.playerLevel11Set.add(bn);
+      if (!STATE.brawlerOwnersMap.has(bn)) STATE.brawlerOwnersMap.set(bn, []);
+      STATE.brawlerOwnersMap.get(bn).push({
+        slot: m.slot,
+        name: m.prof.name || `P${m.slot}`,
+        tag: m.prof.tag || "",
+        icon_id: m.prof.icon_id || 28000000,
+      });
+    });
+    (m.prof.brawlers || []).forEach((b) => {
+      const nm = String(b.name || "").toUpperCase();
+      const prev = STATE.playerPowerMap.get(nm) || 0;
+      if ((b.power || 0) > prev) STATE.playerPowerMap.set(nm, b.power || 0);
+    });
+  }
 
   const statusEl = document.getElementById("draft-player-status");
   const toggleBtn = document.getElementById("lv11-only-toggle");
   const clearBtn = document.getElementById("draft-clear-tag-btn");
+  const squadToggleBtn = document.getElementById("draft-squad-toggle-btn");
 
-  if (profile) {
-    const iconUrl = BV.resolveProfileIconUrl(profile.icon_id);
-    statusEl.innerHTML = `<span class="draft-player-pill"><img src="${iconUrl}" alt="" class="draft-player-icon" onerror="this.onerror=null;this.style.display='none'" /><strong>${BV.esc(profile.name)}</strong> <span class="muted-tag">(${BV.esc(profile.tag)})</span> • <span class="lv11-inline">${profile.power11_count} Ranked-eligible Lv 11s</span></span>`;
+  if (squadToggleBtn) {
+    squadToggleBtn.textContent = members.length > 1 ? `👥 Squad (${members.length}/3)` : "👥 + Squad";
+    squadToggleBtn.classList.toggle("active", STATE.squadDrawerOpen || members.length > 1);
+  }
+
+  if (members.length > 1) {
+    const iconsHtml = members
+      .map(
+        (m) =>
+          `<img src="${BV.resolveProfileIconUrl(m.prof.icon_id)}" alt="${BV.esc(m.prof.name)}" class="draft-player-icon" title="P${m.slot}: ${BV.esc(m.prof.name)} (${m.prof.power11_count} Lv11)" onerror="this.onerror=null;this.style.display='none'" />`
+      )
+      .join("");
+    const namesTxt = members.map((m) => `P${m.slot} ${BV.esc(m.prof.name)}`).join(" + ");
+    statusEl.innerHTML = `<span class="draft-player-pill">${iconsHtml}<strong>${members.length}-Player Squad</strong> <span class="muted-tag">(${namesTxt})</span> • <span class="lv11-inline">${STATE.playerLevel11Set.size} combined Lv 11s</span></span>`;
+    toggleBtn.classList.remove("hidden");
+    if (STATE.squadProfiles[0]) clearBtn.classList.remove("hidden");
+    else clearBtn.classList.add("hidden");
+    syncLv11ToggleUI();
+  } else if (STATE.squadProfiles[0]) {
+    const p = STATE.squadProfiles[0];
+    const iconUrl = BV.resolveProfileIconUrl(p.icon_id);
+    statusEl.innerHTML = `<span class="draft-player-pill"><img src="${iconUrl}" alt="" class="draft-player-icon" onerror="this.onerror=null;this.style.display='none'" /><strong>${BV.esc(p.name)}</strong> <span class="muted-tag">(${BV.esc(p.tag)})</span> • <span class="lv11-inline">${p.power11_count} Ranked-eligible Lv 11s</span></span>`;
     toggleBtn.classList.remove("hidden");
     clearBtn.classList.remove("hidden");
     syncLv11ToggleUI();
   } else {
-    statusEl.textContent = "Enter your Brawl Stars ID to filter to your Ranked-eligible Power 11s (Lv 10 & under are locked in Ranked)";
+    statusEl.textContent = "Enter your Brawl Stars ID (or + Squad for 2–3 teammates) to filter to Ranked-eligible Power 11s";
     toggleBtn.classList.add("hidden");
     clearBtn.classList.add("hidden");
   }
+
+  renderSquadDrawerUI();
+  renderSquadAssignments();
+}
+
+function renderSquadDrawerUI() {
+  const drawer = document.getElementById("draft-squad-drawer");
+  if (!drawer) return;
+  drawer.classList.toggle("hidden", !STATE.squadDrawerOpen);
+
+  [1, 2].forEach((slotIdx) => {
+    const prof = STATE.squadProfiles[slotIdx];
+    const badgeEl = document.getElementById(`squad-slot-${slotIdx + 1}-status`);
+    const rmBtn = document.getElementById(`squad-slot-${slotIdx + 1}-clear`);
+    const inp = document.getElementById(`squad-tag-${slotIdx + 1}`);
+    if (prof) {
+      if (inp && !inp.value) inp.value = prof.tag;
+      if (badgeEl) {
+        badgeEl.innerHTML = `<span class="draft-player-pill"><img src="${BV.resolveProfileIconUrl(prof.icon_id)}" alt="" class="draft-player-icon" onerror="this.onerror=null;this.style.display='none'" /><strong>${BV.esc(prof.name)}</strong> <span class="lv11-inline">${prof.power11_count} Lv11</span></span>`;
+      }
+      rmBtn?.classList.remove("hidden");
+    } else {
+      if (badgeEl) badgeEl.innerHTML = `<span class="muted-tag">Not loaded</span>`;
+      rmBtn?.classList.add("hidden");
+    }
+  });
+
+  renderSquadFriendsRow();
+}
+
+function renderSquadFriendsRow() {
+  const row = document.getElementById("draft-squad-friends");
+  if (!row) return;
+  const loadedTags = new Set(
+    STATE.squadProfiles.filter(Boolean).map((p) => BV.normalizeTag(p.tag))
+  );
+  const availFriends = (STATE.squadFriends || []).filter(
+    (f) => f && f.brawl_tag && !loadedTags.has(BV.normalizeTag(f.brawl_tag))
+  );
+  if (!availFriends.length) {
+    row.classList.add("hidden");
+    row.innerHTML = "";
+    return;
+  }
+  row.classList.remove("hidden");
+  row.innerHTML = `
+    <span class="mp-row-lbl">QUICK ADD FRIEND:</span>
+    ${availFriends
+      .slice(0, 8)
+      .map(
+        (f) =>
+          `<button type="button" class="filter-pill squad-friend-chip" data-friend-tag="${BV.esc(f.brawl_tag)}">+ ${BV.esc(f.display_name)} <small>(${BV.esc(f.brawl_tag)})</small></button>`
+      )
+      .join("")}
+  `;
+  row.querySelectorAll("[data-friend-tag]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const fTag = btn.dataset.friendTag;
+      const openSlot = !STATE.squadProfiles[1] ? 1 : !STATE.squadProfiles[2] ? 2 : 2;
+      loadSquadTeammate(openSlot, fTag);
+    });
+  });
+}
+
+async function fetchSquadFriendsList() {
+  await BV.authReady;
+  if (!BV.getAuthUser()) {
+    STATE.squadFriends = [];
+    renderSquadFriendsRow();
+    return;
+  }
+  try {
+    const data = await BV.apiFetch("/api/v1/friends");
+    STATE.squadFriends = Array.isArray(data?.friends) ? data.friends : [];
+    renderSquadFriendsRow();
+  } catch {
+    STATE.squadFriends = [];
+  }
+}
+
+async function loadSquadTeammate(slotIdx, rawTag) {
+  const norm = BV.normalizeTag(rawTag);
+  const inp = document.getElementById(`squad-tag-${slotIdx + 1}`);
+  const statusEl = document.getElementById(`squad-slot-${slotIdx + 1}-status`);
+  if (!norm || norm.length < 4) {
+    if (statusEl) statusEl.innerHTML = `<span class="mp-danger-text">Enter a valid #TAG</span>`;
+    return;
+  }
+  if (inp) inp.value = norm;
+  if (statusEl) statusEl.innerHTML = `<span class="muted-tag">Loading ${BV.esc(norm)}...</span>`;
+  try {
+    const profile = await BV.fetchPlayer(norm, false);
+    STATE.squadProfiles[slotIdx] = profile;
+    saveSquadTeammateTags();
+    rebuildSquadPool();
+    renderBrawlerGrid();
+    if (STATE.brawlers.length) requestRecommendations();
+  } catch (err) {
+    if (statusEl) statusEl.innerHTML = `<span class="mp-danger-text">${BV.esc(err?.message || "Tag not found")}</span>`;
+  }
+}
+
+function clearSquadTeammate(slotIdx) {
+  STATE.squadProfiles[slotIdx] = null;
+  const inp = document.getElementById(`squad-tag-${slotIdx + 1}`);
+  if (inp) inp.value = "";
+  saveSquadTeammateTags();
+  rebuildSquadPool();
+  renderBrawlerGrid();
+  if (STATE.brawlers.length) requestRecommendations();
+}
+
+function solveSquadAssignment(members, picks) {
+  // Exact backtracking solver (<=3 teammates x <=3 picks = at most 6 permutations)
+  // Maximizes Lv 11 ownership matches so every teammate gets a brawler they own at Lv 11
+  let bestAssign = null;
+  let bestScore = -1;
+  const usedSlots = new Set();
+  const current = [];
+
+  function dfs(pickIdx, score) {
+    if (pickIdx >= picks.length) {
+      if (score > bestScore) {
+        bestScore = score;
+        bestAssign = [...current];
+      }
+      return;
+    }
+    const bName = picks[pickIdx].toUpperCase();
+    let triedAny = false;
+    for (const m of members) {
+      if (usedSlots.has(m.slot)) continue;
+      triedAny = true;
+      const ownsLv11 = (m.prof.power11_brawlers || []).some((n) => n.toUpperCase() === bName);
+      usedSlots.add(m.slot);
+      current.push({ pick: picks[pickIdx], member: m, ownsLv11 });
+      dfs(pickIdx + 1, score + (ownsLv11 ? 10 : 0));
+      current.pop();
+      usedSlots.delete(m.slot);
+    }
+    if (!triedAny) {
+      current.push({ pick: picks[pickIdx], member: null, ownsLv11: false });
+      dfs(pickIdx + 1, score);
+      current.pop();
+    }
+  }
+  dfs(0, 0);
+  return bestAssign || [];
+}
+
+function renderSquadAssignments() {
+  const el = document.getElementById("draft-squad-assignments");
+  if (!el) return;
+  const members = getActiveSquadMembers();
+  const picks = STATE.allyPicks.filter(Boolean);
+  if (members.length < 2 || !picks.length) {
+    el.classList.add("hidden");
+    el.innerHTML = "";
+    return;
+  }
+
+  const assigned = solveSquadAssignment(members, picks);
+  el.classList.remove("hidden");
+  el.innerHTML = `
+    <div class="squad-assign-title">👥 SQUAD PICK &amp; LANE ASSIGNMENT</div>
+    <div class="squad-assign-list">
+      ${assigned
+        .map((a) => {
+          const bObj = getBrawlerByName(a.pick);
+          const lr = typeof BV.getBrawlerLaneRole === "function" ? BV.getBrawlerLaneRole(a.pick, bObj?.class_name) : null;
+          const who = a.member ? `P${a.member.slot} ${BV.esc(a.member.prof.name)}` : "Open Teammate";
+          const statusChip = a.ownsLv11
+            ? `<span class="squad-ok-chip">✓ LV11</span>`
+            : `<span class="squad-warn-chip">⚠ No Lv11</span>`;
+          return `
+            <div class="squad-assign-row">
+              <span class="squad-who">${who}</span>
+              <span class="squad-arrow">→</span>
+              <strong>${BV.esc(a.pick)}</strong>
+              ${lr ? `<span class="lane-badge ${lr.cls}">${lr.label}</span>` : ""}
+              ${statusChip}
+            </div>
+          `;
+        })
+        .join("")}
+    </div>
+  `;
+}
+
+function applyPlayerProfile(profile) {
+  STATE.squadProfiles[0] = profile;
+  rebuildSquadPool();
 }
 
 function syncLv11ToggleUI() {
   const toggleBtn = document.getElementById("lv11-only-toggle");
+  const squadCnt = getActiveSquadMembers().length;
   toggleBtn.dataset.active = String(STATE.lv11Only);
   toggleBtn.classList.toggle("active", STATE.lv11Only);
-  toggleBtn.textContent = STATE.lv11Only ? "★ Lv 11 Only: ON" : "★ Lv 11 Only: OFF";
+  const lbl = squadCnt > 1 ? "Squad Lv 11 Only" : "Lv 11 Only";
+  toggleBtn.textContent = STATE.lv11Only ? `★ ${lbl}: ON` : `★ ${lbl}: OFF`;
 }
 
 async function loadPlayerForDraft(rawTag, forceRefresh = false, saveToProfile = true) {
@@ -637,6 +907,7 @@ function renderTeamPanels() {
   renderMobileSide("mobile-ally-slots", "ally", STATE.allyPicks);
   renderMobileSide("mobile-enemy-slots", "enemy", STATE.enemyPicks);
   renderLaneBalanceBar();
+  renderSquadAssignments();
 }
 
 function renderLaneBalanceBar() {
@@ -745,7 +1016,13 @@ function renderBrawlerGrid() {
       if (isLv11) {
         const lvBadge = document.createElement("span");
         lvBadge.className = "tile-badge badge-lv11";
-        lvBadge.textContent = "LV11";
+        const owners = STATE.brawlerOwnersMap.get(b.name.toUpperCase()) || [];
+        if (getActiveSquadMembers().length > 1 && owners.length) {
+          lvBadge.textContent = owners.map((o) => `P${o.slot}`).join("+");
+          lvBadge.title = `Lv 11 owned by: ${owners.map((o) => o.name).join(", ")}`;
+        } else {
+          lvBadge.textContent = "LV11";
+        }
         tile.appendChild(lvBadge);
       }
       tile.onclick = () => assignBrawler(b.name);
@@ -1034,7 +1311,14 @@ async function requestRecommendations() {
       const recLane = typeof BV.getBrawlerLaneRole === "function"
         ? BV.getBrawlerLaneRole(rec.brawler, recBrawlerObj?.class_name)
         : null;
-      bName.innerHTML = `${BV.esc(rec.brawler)}${recLane ? ` <span class="lane-badge ${recLane.cls}" title="${BV.esc(recLane.fullLabel)}">${recLane.label}</span>` : ""}${isMyLv11 ? ' <span class="lv11-chip">LV11</span>' : ""}`;
+      const recOwners = STATE.brawlerOwnersMap.get(rec.brawler.toUpperCase()) || [];
+      const squadModeOn = getActiveSquadMembers().length > 1;
+      const lvChipHtml = isMyLv11
+        ? squadModeOn && recOwners.length
+          ? ` <span class="lv11-chip" title="Owned at Lv 11 by: ${BV.esc(recOwners.map((o) => o.name).join(", "))}">★ ${recOwners.map((o) => `P${o.slot}`).join("·")}</span>`
+          : ' <span class="lv11-chip">LV11</span>'
+        : "";
+      bName.innerHTML = `${BV.esc(rec.brawler)}${recLane ? ` <span class="lane-badge ${recLane.cls}" title="${BV.esc(recLane.fullLabel)}">${recLane.label}</span>` : ""}${lvChipHtml}`;
       const winRate = document.createElement("span");
       winRate.className = "rec-winrate";
       winRate.textContent = `${rec.win_probability}%`;
@@ -1878,6 +2162,51 @@ document.addEventListener("DOMContentLoaded", () => {
     loadPlayerForDraft(demoTag, false, false);
   });
 
+  // Squad Mode (3-Player Team Draft Sync) controls
+  document.getElementById("draft-squad-toggle-btn")?.addEventListener("click", () => {
+    STATE.squadDrawerOpen = !STATE.squadDrawerOpen;
+    renderSquadDrawerUI();
+    rebuildSquadPool();
+    if (STATE.squadDrawerOpen && !STATE.squadFriends.length) {
+      fetchSquadFriendsList();
+    }
+  });
+
+  [1, 2].forEach((slotIdx) => {
+    const num = slotIdx + 1;
+    const form = document.getElementById(`squad-form-${num}`);
+    const inp = document.getElementById(`squad-tag-${num}`);
+    const clearBtn = document.getElementById(`squad-slot-${num}-clear`);
+    if (inp && typeof BV.attachPlayerTagAutocomplete === "function") {
+      BV.attachPlayerTagAutocomplete(inp, {
+        onConfirm: (tag) => loadSquadTeammate(slotIdx, tag),
+      });
+    }
+    form?.addEventListener("submit", (e) => {
+      e.preventDefault();
+      if (inp) loadSquadTeammate(slotIdx, inp.value);
+    });
+    clearBtn?.addEventListener("click", () => clearSquadTeammate(slotIdx));
+  });
+
+  document.getElementById("draft-squad-clear-all")?.addEventListener("click", () => {
+    STATE.squadProfiles[1] = null;
+    STATE.squadProfiles[2] = null;
+    const i2 = document.getElementById("squad-tag-2");
+    const i3 = document.getElementById("squad-tag-3");
+    if (i2) i2.value = "";
+    if (i3) i3.value = "";
+    saveSquadTeammateTags();
+    rebuildSquadPool();
+    renderBrawlerGrid();
+    if (STATE.brawlers.length) requestRecommendations();
+  });
+
+  const savedSquadTags = loadSavedSquadTags();
+  if (savedSquadTags[0]) loadSquadTeammate(1, savedSquadTags[0]);
+  if (savedSquadTags[1]) loadSquadTeammate(2, savedSquadTags[1]);
+  fetchSquadFriendsList();
+
   const savedTag = BV.getSavedTag();
   const urlParams = new URLSearchParams(window.location.search);
   const isDemoMode = urlParams.get("demo") === "1";
@@ -1892,11 +2221,12 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   BV.onAuthChange(() => {
+    fetchSquadFriendsList();
     const synced = BV.getSavedTag();
-    if (synced && (!STATE.playerProfile || BV.normalizeTag(STATE.playerProfile.tag) !== synced)) {
+    if (synced && (!STATE.squadProfiles[0] || BV.normalizeTag(STATE.squadProfiles[0].tag) !== synced)) {
       document.getElementById("draft-player-tag").value = synced;
       loadPlayerForDraft(synced, false, false);
-    } else if (!synced && STATE.playerProfile) {
+    } else if (!synced && STATE.squadProfiles[0]) {
       document.getElementById("draft-player-tag").value = "";
       applyPlayerProfile(null);
       renderBrawlerGrid();
