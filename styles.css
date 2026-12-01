@@ -6862,3 +6862,49 @@ html, body {
   .ug-controls { width: 100%; }
   .ug-select { flex: 1 1 140px; }
 }
+
+/* ============================================================================
+   Counter Picker Upgrades — Lv 11 Toggle, Clickable Maps & Multi-Enemy Comp
+   ============================================================================ */
+.cp-lv11-bar-inner { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.cp-enemy-slots-bar { margin-bottom: 14px; padding-bottom: 12px; border-bottom: 1px solid var(--border); }
+.cp-enemy-bar-inner { display: flex; flex-direction: column; gap: 8px; }
+.cp-enemy-bar-label { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 12px; }
+.cp-enemy-slots-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+.cp-enemy-pill { display: inline-flex; align-items: center; gap: 8px; padding: 5px 10px 5px 6px; border-radius: var(--radius-sm); background: rgba(251, 113, 133, 0.1); border: 1px solid rgba(251, 113, 133, 0.45); }
+.cp-enemy-pill img { width: 32px; height: 32px; object-fit: contain; border-radius: 7px; background: #0b0d14; }
+.cp-enemy-pill-text { display: flex; flex-direction: column; line-height: 1.15; }
+.cp-enemy-pill-text small { font-size: 9px; font-weight: 800; letter-spacing: 0.05em; color: #fb7185; }
+.cp-enemy-pill-text strong { font-size: 13px; color: var(--text); }
+.cp-enemy-rm { background: transparent; border: 0; color: var(--muted); cursor: pointer; font-size: 13px; padding: 2px 4px; border-radius: 6px; }
+.cp-enemy-rm:hover { color: #fb7185; background: rgba(255,255,255,0.06); }
+
+.cp-enemy-add { display: inline-flex; align-items: center; padding: 9px 13px; border-radius: var(--radius-sm); border: 1px dashed var(--border-strong); background: rgba(255,255,255,0.025); color: var(--muted); font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; transition: border-color 0.15s, color 0.15s, background 0.15s; }
+.cp-enemy-add:hover:not(:disabled) { border-color: var(--gold); color: var(--gold); }
+.cp-enemy-add.armed { border-style: solid; border-color: var(--gold); background: var(--gold-soft); color: var(--gold); }
+.cp-enemy-add:disabled { opacity: 0.35; cursor: not-allowed; }
+
+.mini-map-btn { cursor: pointer; font: inherit; color: var(--text); transition: border-color 0.15s, background 0.15s, color 0.15s; }
+.mini-map-btn:hover { border-color: var(--gold); color: var(--gold); }
+.mini-map-btn.active { border-color: var(--gold); background: var(--gold-soft); color: var(--gold); font-weight: 800; }
+
+.cp-inline-link { background: transparent; border: 0; color: var(--gold); font: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; padding: 0; }
+
+.cp-multi-portraits { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+.cp-multi-portraits img { width: 48px; height: 48px; object-fit: contain; border-radius: 10px; background: #0b0d14; border: 1.5px solid rgba(251, 113, 133, 0.55); padding: 2px; }
+
+.cp-team-layout { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 14px; }
+.cp-team-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px; }
+.cp-team-card { display: flex; flex-direction: column; gap: 8px; padding: 10px; border-radius: var(--radius-sm); background: rgba(255,255,255,0.03); border: 1px solid var(--border); }
+.cp-team-card-head { display: flex; align-items: center; gap: 10px; }
+.cp-team-card-head img { width: 44px; height: 44px; object-fit: contain; border-radius: 10px; background: #0b0d14; flex-shrink: 0; }
+.cp-team-card-title { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 14px; }
+.cp-vs-tags { display: flex; flex-wrap: wrap; gap: 5px; }
+.cp-vs-win { font-size: 11px; font-weight: 700; padding: 2px 7px; border-radius: 999px; color: var(--green); background: rgba(52, 211, 153, 0.12); border: 1px solid rgba(52, 211, 153, 0.3); }
+.cp-vs-warn { font-size: 11px; font-weight: 700; padding: 2px 7px; border-radius: 999px; color: #fb7185; background: rgba(251, 113, 133, 0.12); border: 1px solid rgba(251, 113, 133, 0.3); }
+.cp-avoid-chip { cursor: default; }
+
+@media (max-width: 860px) {
+  .cp-team-layout { grid-template-columns: 1fr; }
+}
