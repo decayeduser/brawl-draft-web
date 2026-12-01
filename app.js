@@ -20,6 +20,7 @@ const STATE = {
   playerLevel11Set: new Set(),
   playerPowerMap: new Map(),
   lv11Only: true,
+  lastBlueWinProb: 50.0,
 };
 
 let latestRequestId = 0;
@@ -607,6 +608,7 @@ function assignBrawler(brawlerName) {
 
 function renderWinProbBar(blueProb) {
   const bPct = Math.max(15, Math.min(85, Number(blueProb ?? 50)));
+  STATE.lastBlueWinProb = bPct;
   const rPct = Number((100 - bPct).toFixed(1));
   const blueEl = document.getElementById("blue-win-pct");
   const redEl = document.getElementById("red-win-pct");
@@ -774,11 +776,13 @@ async function requestRecommendations() {
           </p>
           <div style="display:flex;gap:8px;flex-wrap:wrap;">
             <button type="button" id="complete-review-btn" class="btn btn-gold btn-sm">✦ Vault AI Gameplan</button>
+            <button type="button" id="complete-png-btn" class="btn btn-blue btn-sm">⬇ Board PNG</button>
             <button type="button" id="complete-share-btn" class="btn btn-ghost btn-sm">🔗 Share Draft</button>
           </div>
         </div>
       `;
       document.getElementById("complete-review-btn")?.addEventListener("click", openAiDraftReview);
+      document.getElementById("complete-png-btn")?.addEventListener("click", (e) => downloadDraftBoardPng(e.currentTarget));
       document.getElementById("complete-share-btn")?.addEventListener("click", (e) => copyShareDraftLink(e.currentTarget));
       return;
     }
@@ -1079,12 +1083,427 @@ function copyShareDraftLink(triggerBtn = null) {
   }
 }
 
+function loadDraftCanvasImage(url) {
+  return new Promise((resolve) => {
+    if (!url) return resolve(null);
+    const img = new Image();
+    img.crossOrigin = "anonymous";
+    let settled = false;
+    const finish = (val) => {
+      if (settled) return;
+      settled = true;
+      resolve(val);
+    };
+    const timer = setTimeout(() => finish(null), 4000);
+    img.onload = () => {
+      clearTimeout(timer);
+      finish(img);
+    };
+    img.onerror = () => {
+      clearTimeout(timer);
+      finish(null);
+    };
+    img.src = url;
+  });
+}
+
+async function downloadDraftBoardPng(triggerBtn = null) {
+  const btn = triggerBtn || document.getElementById("download-draft-png-btn");
+  const prevLabel = btn ? btn.textContent : "";
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = "⏳ Rendering...";
+  }
+  try {
+    const W = 1160;
+    const H = 670;
+    const canvas = document.createElement("canvas");
+    canvas.width = W;
+    canvas.height = H;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+
+    const roundRect = (x, y, w, h, r) => {
+      ctx.beginPath();
+      ctx.moveTo(x + r, y);
+      ctx.arcTo(x + w, y, x + w, y + h, r);
+      ctx.arcTo(x + w, y + h, x, y + h, r);
+      ctx.arcTo(x, y + h, x, y, r);
+      ctx.arcTo(x, y, x + w, y, r);
+      ctx.closePath();
+    };
+
+    const drawClippedImage = (img, x, y, w, h, r, mode = "cover") => {
+      ctx.save();
+      roundRect(x, y, w, h, r);
+      ctx.clip();
+      const scale = mode === "contain"
+        ? Math.min(w / img.width, h / img.height)
+        : Math.max(w / img.width, h / img.height);
+      const dw = img.width * scale;
+      const dh = img.height * scale;
+      ctx.drawImage(img, x + (w - dw) / 2, y + (h - dh) / 2, dw, dh);
+      ctx.restore();
+    };
+
+    // Collect all same-origin portrait & map assets to preload in parallel (zero CORS taint!)
+    const mapThumbUrl = BV.resolveMapUrl(STATE.map);
+    const allNames = [...STATE.allyPicks, ...STATE.enemyPicks, ...STATE.bans].filter(Boolean);
+    const uniqueNames = Array.from(new Set(allNames));
+    const portraitMap = new Map();
+
+    const [mapImg] = await Promise.all([
+      loadDraftCanvasImage(mapThumbUrl),
+      ...uniqueNames.map(async (nm) => {
+        const b = getBrawlerByName(nm);
+        const url = b?.id ? `/assets/brawlers/${b.id}.png` : "";
+        const img = await loadDraftCanvasImage(url);
+        if (img) portraitMap.set(nm, img);
+      }),
+    ]);
+
+    // Dark matte obsidian background
+    const bg = ctx.createLinearGradient(0, 0, W, H);
+    bg.addColorStop(0, "#09090d");
+    bg.addColorStop(1, "#12131c");
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, W, H);
+
+    // Team corner glows (Blue left, Red right)
+    const gBlue = ctx.createRadialGradient(240, 340, 20, 240, 340, 340);
+    gBlue.addColorStop(0, "rgba(34, 184, 255, 0.13)");
+    gBlue.addColorStop(1, "rgba(0,0,0,0)");
+    ctx.fillStyle = gBlue;
+    ctx.fillRect(0, 0, W, H);
+
+    const gRed = ctx.createRadialGradient(W - 240, 340, 20, W - 240, 340, 340);
+    gRed.addColorStop(0, "rgba(255, 59, 107, 0.13)");
+    gRed.addColorStop(1, "rgba(0,0,0,0)");
+    ctx.fillStyle = gRed;
+    ctx.fillRect(0, 0, W, H);
+
+    // Outer frame border
+    roundRect(22, 22, W - 44, H - 44, 22);
+    ctx.strokeStyle = "rgba(255,255,255,0.12)";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // Brand header
+    ctx.fillStyle = "#ffc928";
+    ctx.font = "800 17px 'Plus Jakarta Sans', system-ui, sans-serif";
+    ctx.fillText("★  BRAWLVAULT  •  RANKED DRAFT BOARD", 52, 60);
+
+    ctx.fillStyle = "#7b849b";
+    ctx.font = "600 15px 'Plus Jakarta Sans', system-ui, sans-serif";
+    ctx.textAlign = "right";
+    ctx.fillText("brawlvault.online/drafting", W - 52, 60);
+    ctx.textAlign = "left";
+
+    // ==================== MAP & MODE HEADER BAR ====================
+    const mhX = 52;
+    const mhY = 78;
+    const mhW = W - 104;
+    const mhH = 82;
+    roundRect(mhX, mhY, mhW, mhH, 16);
+    ctx.fillStyle = "rgba(255,255,255,0.035)";
+    ctx.fill();
+    ctx.strokeStyle = "rgba(255,255,255,0.1)";
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    let titleX = mhX + 20;
+    if (mapImg) {
+      const tX = mhX + 14;
+      const tY = mhY + 11;
+      const tSz = 60;
+      roundRect(tX, tY, tSz, tSz, 11);
+      ctx.fillStyle = "#0b0d14";
+      ctx.fill();
+      drawClippedImage(mapImg, tX, tY, tSz, tSz, 11, "cover");
+      roundRect(tX, tY, tSz, tSz, 11);
+      ctx.strokeStyle = "rgba(255, 201, 40, 0.5)";
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      titleX = tX + tSz + 18;
+    }
+
+    const modeLabel = BV.formatMode(STATE.mode || "gemGrab").toUpperCase();
+    const mapLabel = String(STATE.map || "Ranked Map").toUpperCase();
+    const sampleCnt = Number(STATE.mapMatchCounts?.[STATE.map] || 0);
+
+    ctx.fillStyle = "#f8fafc";
+    ctx.font = "800 28px 'Plus Jakarta Sans', system-ui, sans-serif";
+    ctx.fillText(mapLabel, titleX, mhY + 39, 580);
+
+    ctx.fillStyle = "#94a3b8";
+    ctx.font = "700 14px 'Plus Jakarta Sans', system-ui, sans-serif";
+    const subMeta = sampleCnt > 0
+      ? `${modeLabel}  •  ${sampleCnt.toLocaleString()} PRO MATCHES ANALYZED`
+      : `${modeLabel}  •  LIGHTGBM RANKED AI`;
+    ctx.fillText(subMeta, titleX, mhY + 63, 580);
+
+    // First Pick Pill (right side of map bar)
+    const fpLabel = STATE.isFirstPickTeam ? "★ BLUE 1ST PICK" : "★ RED 1ST PICK";
+    const fpW = 178;
+    const fpH = 36;
+    const fpX = mhX + mhW - fpW - 18;
+    const fpY = mhY + 23;
+    roundRect(fpX, fpY, fpW, fpH, 999);
+    ctx.fillStyle = STATE.isFirstPickTeam ? "rgba(34, 184, 255, 0.16)" : "rgba(255, 59, 107, 0.16)";
+    ctx.fill();
+    ctx.strokeStyle = STATE.isFirstPickTeam ? "rgba(34, 184, 255, 0.65)" : "rgba(255, 59, 107, 0.65)";
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    ctx.fillStyle = STATE.isFirstPickTeam ? "#38bdf8" : "#fb7185";
+    ctx.font = "800 13px 'Plus Jakarta Sans', system-ui, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(fpLabel, fpX + fpW / 2, fpY + 23);
+    ctx.textAlign = "left";
+
+    // ==================== LIGHTGBM WIN PROBABILITY BAR ====================
+    const wpX = 52;
+    const wpY = 176;
+    const wpW = W - 104;
+    const bPct = Math.max(15, Math.min(85, Number(STATE.lastBlueWinProb ?? 50)));
+    const rPct = Number((100 - bPct).toFixed(1));
+    const totalPicked = STATE.allyPicks.filter(Boolean).length + STATE.enemyPicks.filter(Boolean).length;
+
+    let verdictLabel = "EVEN DRAFT";
+    let verdictCol = "#cbd5e1";
+    if (totalPicked === 0) {
+      verdictLabel = "DRAFT IN PROGRESS";
+    } else if (bPct >= 56) {
+      verdictLabel = `BLUE ADVANTAGE (+${(bPct - 50).toFixed(1)}%)`;
+      verdictCol = "#38bdf8";
+    } else if (rPct >= 56) {
+      verdictLabel = `RED ADVANTAGE (+${(rPct - 50).toFixed(1)}%)`;
+      verdictCol = "#fb7185";
+    } else {
+      verdictLabel = "CLOSE / SKILL MATCHUP";
+      verdictCol = "#ffc928";
+    }
+
+    ctx.fillStyle = "#38bdf8";
+    ctx.font = "800 18px 'Plus Jakarta Sans', system-ui, sans-serif";
+    ctx.fillText(`BLUE TEAM  ${bPct.toFixed(1)}%`, wpX, wpY + 18);
+
+    ctx.fillStyle = verdictCol;
+    ctx.font = "800 13px 'Plus Jakarta Sans', system-ui, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(`LIGHTGBM AI  •  ${verdictLabel}`, W / 2, wpY + 17);
+
+    ctx.fillStyle = "#fb7185";
+    ctx.font = "800 18px 'Plus Jakarta Sans', system-ui, sans-serif";
+    ctx.textAlign = "right";
+    ctx.fillText(`${rPct.toFixed(1)}%  RED TEAM`, wpX + wpW, wpY + 18);
+    ctx.textAlign = "left";
+
+    // Bar track
+    const barY = wpY + 30;
+    const barH = 18;
+    const blueBarW = Math.round((wpW * bPct) / 100);
+    ctx.save();
+    roundRect(wpX, barY, wpW, barH, 999);
+    ctx.clip();
+
+    const bGrad = ctx.createLinearGradient(wpX, barY, wpX + blueBarW, barY);
+    bGrad.addColorStop(0, "#0284c7");
+    bGrad.addColorStop(1, "#38bdf8");
+    ctx.fillStyle = bGrad;
+    ctx.fillRect(wpX, barY, blueBarW, barH);
+
+    const rGrad = ctx.createLinearGradient(wpX + blueBarW, barY, wpX + wpW, barY);
+    rGrad.addColorStop(0, "#fb7185");
+    rGrad.addColorStop(1, "#e11d48");
+    ctx.fillStyle = rGrad;
+    ctx.fillRect(wpX + blueBarW, barY, wpW - blueBarW, barH);
+
+    // Center white divider tick
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(wpX + blueBarW - 2, barY, 4, barH);
+    ctx.restore();
+
+    // ==================== 3V3 BLUE VS RED PICK COLUMNS ====================
+    const colY = 244;
+    const colW = 468;
+    const slotH = 82;
+    const slotGap = 12;
+    const blueSnakeOrder = STATE.isFirstPickTeam ? [1, 4, 5] : [2, 3, 6];
+    const redSnakeOrder = STATE.isFirstPickTeam ? [2, 3, 6] : [1, 4, 5];
+
+    const drawTeamSlot = (x, y, w, h, pickName, snakeNum, side) => {
+      const isBlue = side === "blue";
+      const accent = isBlue ? "#38bdf8" : "#fb7185";
+      const softBg = isBlue ? "rgba(34, 184, 255, 0.08)" : "rgba(255, 59, 107, 0.08)";
+      const borderCol = pickName
+        ? isBlue
+          ? "rgba(56, 189, 248, 0.52)"
+          : "rgba(251, 113, 133, 0.52)"
+        : "rgba(255, 255, 255, 0.1)";
+
+      roundRect(x, y, w, h, 14);
+      ctx.fillStyle = pickName ? softBg : "rgba(255,255,255,0.025)";
+      ctx.fill();
+      ctx.strokeStyle = borderCol;
+      ctx.lineWidth = pickName ? 2 : 1.2;
+      ctx.stroke();
+
+      // Pick number pill
+      const badgeX = isBlue ? x + 14 : x + w - 74;
+      const badgeY = y + 27;
+      roundRect(badgeX, badgeY, 60, 28, 8);
+      ctx.fillStyle = isBlue ? "rgba(56, 189, 248, 0.16)" : "rgba(251, 113, 133, 0.16)";
+      ctx.fill();
+      ctx.fillStyle = accent;
+      ctx.font = "800 12px 'Plus Jakarta Sans', system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(`PICK #${snakeNum}`, badgeX + 30, badgeY + 18);
+      ctx.textAlign = "left";
+
+      // Portrait frame
+      const pSz = 62;
+      const pX = isBlue ? x + 86 : x + w - 86 - pSz;
+      const pY = y + 10;
+      roundRect(pX, pY, pSz, pSz, 12);
+      ctx.fillStyle = "#0b0d14";
+      ctx.fill();
+      const img = pickName ? portraitMap.get(pickName) : null;
+      if (img) {
+        drawClippedImage(img, pX, pY, pSz, pSz, 12, "contain");
+      } else {
+        ctx.fillStyle = "rgba(255,255,255,0.2)";
+        ctx.font = "800 22px 'Plus Jakarta Sans', system-ui, sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText(pickName ? "★" : "?", pX + pSz / 2, pY + 39);
+        ctx.textAlign = "left";
+      }
+      roundRect(pX, pY, pSz, pSz, 12);
+      ctx.strokeStyle = pickName ? accent : "rgba(255,255,255,0.12)";
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+
+      // Brawler name & class
+      const info = pickName ? getBrawlerByName(pickName) : null;
+      const txtMaxW = w - 180;
+      if (isBlue) {
+        const tx = pX + pSz + 16;
+        ctx.textAlign = "left";
+        ctx.fillStyle = pickName ? "#f8fafc" : "#64748b";
+        ctx.font = pickName ? "800 22px 'Plus Jakarta Sans', system-ui, sans-serif" : "700 18px 'Plus Jakarta Sans', system-ui, sans-serif";
+        ctx.fillText(pickName || "OPEN SLOT", tx, y + 39, txtMaxW);
+        ctx.fillStyle = "#94a3b8";
+        ctx.font = "700 13px 'Plus Jakarta Sans', system-ui, sans-serif";
+        ctx.fillText(pickName ? (info?.class_name || "RANKED PICK").toUpperCase() : "AWAITING PICK", tx, y + 61, txtMaxW);
+      } else {
+        const tx = pX - 16;
+        ctx.textAlign = "right";
+        ctx.fillStyle = pickName ? "#f8fafc" : "#64748b";
+        ctx.font = pickName ? "800 22px 'Plus Jakarta Sans', system-ui, sans-serif" : "700 18px 'Plus Jakarta Sans', system-ui, sans-serif";
+        ctx.fillText(pickName || "OPEN SLOT", tx, y + 39, txtMaxW);
+        ctx.fillStyle = "#94a3b8";
+        ctx.font = "700 13px 'Plus Jakarta Sans', system-ui, sans-serif";
+        ctx.fillText(pickName ? (info?.class_name || "RANKED PICK").toUpperCase() : "AWAITING PICK", tx, y + 61, txtMaxW);
+        ctx.textAlign = "left";
+      }
+    };
+
+    for (let i = 0; i < 3; i++) {
+      const sy = colY + i * (slotH + slotGap);
+      drawTeamSlot(52, sy, colW, slotH, STATE.allyPicks[i], blueSnakeOrder[i], "blue");
+      drawTeamSlot(W - 52 - colW, sy, colW, slotH, STATE.enemyPicks[i], redSnakeOrder[i], "red");
+    }
+
+    // Center VS Medallion
+    const vsX = W / 2;
+    const vsY = colY + (slotH * 3 + slotGap * 2) / 2;
+    ctx.beginPath();
+    ctx.arc(vsX, vsY, 38, 0, Math.PI * 2);
+    ctx.fillStyle = "#121522";
+    ctx.fill();
+    ctx.strokeStyle = "rgba(255, 201, 40, 0.55)";
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+    ctx.fillStyle = "#ffc928";
+    ctx.font = "800 26px 'Plus Jakarta Sans', system-ui, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText("VS", vsX, vsY + 9);
+    ctx.textAlign = "left";
+
+    // ==================== BANS STRIP ====================
+    const banY = 532;
+    const banH = 92;
+    roundRect(52, banY, W - 104, banH, 16);
+    ctx.fillStyle = "rgba(255,255,255,0.03)";
+    ctx.fill();
+    ctx.strokeStyle = "rgba(255,255,255,0.09)";
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    ctx.fillStyle = "#fb7185";
+    ctx.font = "800 12px 'Plus Jakarta Sans', system-ui, sans-serif";
+    ctx.fillText("🚫  BANNED BRAWLERS", 72, banY + 25);
+
+    const activeBans = STATE.bans.filter(Boolean);
+    if (!activeBans.length) {
+      ctx.fillStyle = "#64748b";
+      ctx.font = "700 15px 'Plus Jakarta Sans', system-ui, sans-serif";
+      ctx.fillText("No bans locked on this board", 72, banY + 60);
+    } else {
+      const chipW = 162;
+      const chipH = 44;
+      const chipGap = 10;
+      activeBans.slice(0, 6).forEach((bn, idx) => {
+        const cx = 72 + idx * (chipW + chipGap);
+        const cy = banY + 36;
+        roundRect(cx, cy, chipW, chipH, 10);
+        ctx.fillStyle = "rgba(251, 113, 133, 0.08)";
+        ctx.fill();
+        ctx.strokeStyle = "rgba(251, 113, 133, 0.35)";
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+
+        const img = portraitMap.get(bn);
+        if (img) {
+          ctx.save();
+          ctx.globalAlpha = 0.72;
+          drawClippedImage(img, cx + 6, cy + 5, 34, 34, 8, "contain");
+          ctx.restore();
+          // Red diagonal slash over banned portrait
+          ctx.strokeStyle = "#fb7185";
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(cx + 8, cy + 37);
+          ctx.lineTo(cx + 38, cy + 7);
+          ctx.stroke();
+        }
+        ctx.fillStyle = "#e2e8f0";
+        ctx.font = "700 13px 'Plus Jakarta Sans', system-ui, sans-serif";
+        ctx.fillText(bn, cx + 46, cy + 27, chipW - 54);
+      });
+    }
+
+    const link = document.createElement("a");
+    const safeMap = String(STATE.map || "ranked").replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 28);
+    link.download = `BrawlVault_Draft_${safeMap}.png`;
+    link.href = canvas.toDataURL("image/png");
+    link.click();
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = prevLabel || "⬇ Board PNG";
+    }
+  }
+}
+
 document.addEventListener("DOMContentLoaded", () => {
   const reviewBtn = document.getElementById("ai-draft-review-btn");
   if (reviewBtn) reviewBtn.addEventListener("click", openAiDraftReview);
 
   const shareBtn = document.getElementById("share-draft-btn");
-  if (shareBtn) shareBtn.addEventListener("click", copyShareDraftLink);
+  if (shareBtn) shareBtn.addEventListener("click", () => copyShareDraftLink(shareBtn));
+
+  const pngBtn = document.getElementById("download-draft-png-btn");
+  if (pngBtn) pngBtn.addEventListener("click", () => downloadDraftBoardPng(pngBtn));
 
   const mapThumbBtn = document.getElementById("draft-map-preview-btn");
   if (mapThumbBtn) mapThumbBtn.addEventListener("click", openMapZoomModal);
@@ -1129,6 +1548,7 @@ document.addEventListener("DOMContentLoaded", () => {
     STATE.bans = [null, null, null, null, null, null];
     STATE.allyPicks = [null, null, null];
     STATE.enemyPicks = [null, null, null];
+    STATE.lastBlueWinProb = 50.0;
     STATE.activeSnakeSlot = 1;
     STATE.assignMode = "auto";
     syncAssignModeTabs();

@@ -1913,7 +1913,10 @@ function renderCompareResult(p1, p2) {
     <section class="panel compare-hero">
       <div class="compare-banner-top">
         <span class="verdict-eyebrow">⚔ 1V1 ACCOUNT BATTLE • LIVE COMMUNITY BENCHMARK</span>
-        <button type="button" id="copy-compare-link" class="btn btn-ghost btn-sm">🔗 Copy 1v1 Link</button>
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+          <button type="button" id="download-compare-png" class="btn btn-gold btn-sm" title="Download shareable 1v1 Battle Winner PNG">⬇ Battle PNG</button>
+          <button type="button" id="copy-compare-link" class="btn btn-ghost btn-sm">🔗 Copy 1v1 Link</button>
+        </div>
       </div>
 
       <div class="compare-players-row">
@@ -1974,6 +1977,13 @@ function renderCompareResult(p1, p2) {
       </div>
     </section>
   `;
+
+  const dlCompareBtn = document.getElementById("download-compare-png");
+  if (dlCompareBtn) {
+    dlCompareBtn.addEventListener("click", () =>
+      downloadCompareBattlePng(p1, p2, r1, r2, rows, p1Wins, p2Wins, isTie, winner, dlCompareBtn)
+    );
+  }
 
   document.getElementById("copy-compare-link").addEventListener("click", async (e) => {
     const btn = e.currentTarget;
@@ -3288,6 +3298,352 @@ async function downloadPlayerCardPng(p, rating, verdict, btnEl) {
     if (btnEl) {
       btnEl.disabled = false;
       btnEl.textContent = prevLabel || "⬇ Card PNG";
+    }
+  }
+}
+
+async function downloadCompareBattlePng(p1, p2, r1, r2, rows, p1Wins, p2Wins, isTie, winner, btnEl) {
+  const prevLabel = btnEl ? btnEl.textContent : "";
+  if (btnEl) {
+    btnEl.disabled = true;
+    btnEl.textContent = "⏳ Rendering...";
+  }
+  try {
+    const W = 1160;
+    const H = 680;
+    const canvas = document.createElement("canvas");
+    canvas.width = W;
+    canvas.height = H;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+
+    const topBrawlerOf = (p) =>
+      [...(p.brawlers || [])].sort((a, b) => (b.trophies || 0) - (a.trophies || 0))[0] || null;
+    const fav1 = topBrawlerOf(p1);
+    const fav2 = topBrawlerOf(p2);
+
+    const icon1Url = `${BV.CLEAN_BASE_URL}/api/v1/icon/${Number(p1.icon_id) || 28000000}.png`;
+    const icon2Url = `${BV.CLEAN_BASE_URL}/api/v1/icon/${Number(p2.icon_id) || 28000000}.png`;
+    const b1Url = fav1?.id ? `/assets/brawlers/${fav1.id}.png` : "";
+    const b2Url = fav2?.id ? `/assets/brawlers/${fav2.id}.png` : "";
+
+    const [icon1Img, icon2Img, b1Img, b2Img] = await Promise.all([
+      loadCanvasImage(icon1Url),
+      loadCanvasImage(icon2Url),
+      loadCanvasImage(b1Url),
+      loadCanvasImage(b2Url),
+    ]);
+
+    const roundRect = (x, y, w, h, r) => {
+      ctx.beginPath();
+      ctx.moveTo(x + r, y);
+      ctx.arcTo(x + w, y, x + w, y + h, r);
+      ctx.arcTo(x + w, y + h, x, y + h, r);
+      ctx.arcTo(x, y + h, x, y, r);
+      ctx.arcTo(x, y, x + w, y, r);
+      ctx.closePath();
+    };
+
+    const drawClippedImage = (img, x, y, w, h, r) => {
+      ctx.save();
+      roundRect(x, y, w, h, r);
+      ctx.clip();
+      const scale = Math.max(w / img.width, h / img.height);
+      const dw = img.width * scale;
+      const dh = img.height * scale;
+      ctx.drawImage(img, x + (w - dw) / 2, y + (h - dh) / 2, dw, dh);
+      ctx.restore();
+    };
+
+    // Dark matte obsidian canvas background
+    const bg = ctx.createLinearGradient(0, 0, W, H);
+    bg.addColorStop(0, "#09090d");
+    bg.addColorStop(1, "#12131c");
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, W, H);
+
+    // Subtle side glows (gold on winner side, cool blue/rose otherwise)
+    const leftGlowX = 270;
+    const rightGlowX = W - 270;
+    const gL = ctx.createRadialGradient(leftGlowX, 190, 20, leftGlowX, 190, 320);
+    gL.addColorStop(0, winner.side === 1 || isTie ? "rgba(255, 201, 40, 0.14)" : "rgba(56, 189, 248, 0.08)");
+    gL.addColorStop(1, "rgba(0,0,0,0)");
+    ctx.fillStyle = gL;
+    ctx.fillRect(0, 0, W, H);
+
+    const gR = ctx.createRadialGradient(rightGlowX, 190, 20, rightGlowX, 190, 320);
+    gR.addColorStop(0, winner.side === 2 || isTie ? "rgba(255, 201, 40, 0.14)" : "rgba(251, 113, 133, 0.08)");
+    gR.addColorStop(1, "rgba(0,0,0,0)");
+    ctx.fillStyle = gR;
+    ctx.fillRect(0, 0, W, H);
+
+    // Outer border frame
+    roundRect(22, 22, W - 44, H - 44, 22);
+    ctx.strokeStyle = "rgba(255,255,255,0.12)";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // Brand header
+    ctx.fillStyle = "#ffc928";
+    ctx.font = "800 17px 'Plus Jakarta Sans', system-ui, sans-serif";
+    ctx.fillText("★  BRAWLVAULT  •  1V1 ACCOUNT BATTLE", 52, 60);
+
+    ctx.fillStyle = "#7b849b";
+    ctx.font = "600 15px 'Plus Jakarta Sans', system-ui, sans-serif";
+    ctx.textAlign = "right";
+    ctx.fillText("brawlvault.online/lookup", W - 52, 60);
+    ctx.textAlign = "left";
+
+    // Draw player battle card helper
+    const drawPlayerPanel = (x, y, w, h, p, r, iconImg, favImg, isWin, isTieState) => {
+      roundRect(x, y, w, h, 18);
+      const cardGrad = ctx.createLinearGradient(x, y, x + w, y + h);
+      cardGrad.addColorStop(0, isWin ? "#1d1a12" : "#151824");
+      cardGrad.addColorStop(1, "#10121b");
+      ctx.fillStyle = cardGrad;
+      ctx.fill();
+
+      ctx.strokeStyle = isWin
+        ? "rgba(255, 201, 40, 0.72)"
+        : isTieState
+          ? "rgba(56, 189, 248, 0.45)"
+          : "rgba(255, 255, 255, 0.12)";
+      ctx.lineWidth = isWin ? 2.5 : 1.5;
+      ctx.stroke();
+
+      // Winner / Tie pill badge
+      if (isWin || isTieState) {
+        const pillW = isWin ? 136 : 96;
+        const pillX = x + w - pillW - 16;
+        const pillY = y + 14;
+        roundRect(pillX, pillY, pillW, 26, 999);
+        ctx.fillStyle = isWin ? "rgba(255, 201, 40, 0.18)" : "rgba(56, 189, 248, 0.16)";
+        ctx.fill();
+        ctx.strokeStyle = isWin ? "rgba(255, 201, 40, 0.65)" : "rgba(56, 189, 248, 0.5)";
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+        ctx.fillStyle = isWin ? "#ffc928" : "#38bdf8";
+        ctx.font = "800 12px 'Plus Jakarta Sans', system-ui, sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText(isWin ? "👑 WINNER" : "🤝 TIE", pillX + pillW / 2, pillY + 17);
+        ctx.textAlign = "left";
+      }
+
+      // Profile Icon
+      const iX = x + 18;
+      const iY = y + 20;
+      const iSz = 74;
+      roundRect(iX, iY, iSz, iSz, 14);
+      ctx.fillStyle = "#0b0d14";
+      ctx.fill();
+      if (iconImg) {
+        drawClippedImage(iconImg, iX, iY, iSz, iSz, 14);
+      } else {
+        ctx.fillStyle = "#ffc928";
+        ctx.font = "800 30px 'Plus Jakarta Sans', system-ui, sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText("★", iX + iSz / 2, iY + 48);
+        ctx.textAlign = "left";
+      }
+      roundRect(iX, iY, iSz, iSz, 14);
+      ctx.strokeStyle = isWin ? "#ffc928" : "rgba(255,255,255,0.22)";
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      // Mini Main Brawler badge overlapping bottom-right of Profile Icon
+      if (favImg) {
+        const mSz = 32;
+        const mX = iX + iSz - mSz + 8;
+        const mY = iY + iSz - mSz + 6;
+        roundRect(mX, mY, mSz, mSz, 8);
+        ctx.fillStyle = "#090b12";
+        ctx.fill();
+        drawClippedImage(favImg, mX, mY, mSz, mSz, 8);
+        roundRect(mX, mY, mSz, mSz, 8);
+        ctx.strokeStyle = "#38bdf8";
+        ctx.lineWidth = 1.6;
+        ctx.stroke();
+      }
+
+      // Player name + tag + club
+      const nameX = iX + iSz + 18;
+      const nameMaxW = x + w - nameX - 18;
+      const rawColor = String(p.name_color || "").trim();
+      const safeNameColor = /^#[0-9a-fA-F]{6}$/.test(rawColor) ? rawColor : "#f8fafc";
+      ctx.fillStyle = safeNameColor;
+      ctx.font = "800 26px 'Plus Jakarta Sans', system-ui, sans-serif";
+      ctx.fillText(String(p.name || "Player").slice(0, 20), nameX, y + 66, nameMaxW);
+
+      const clubTxt = p.club?.name ? ` • 🛡 ${p.club.name}` : "";
+      ctx.fillStyle = "#94a3b8";
+      ctx.font = "700 13px 'Plus Jakarta Sans', system-ui, sans-serif";
+      ctx.fillText(`${p.tag || ""}${clubTxt}`, nameX, y + 89, nameMaxW);
+
+      // Divider
+      ctx.strokeStyle = "rgba(255,255,255,0.08)";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(x + 18, y + 114);
+      ctx.lineTo(x + w - 18, y + 114);
+      ctx.stroke();
+
+      // Big Score + Grade
+      const sc = Number(r?.score || 0);
+      const scoreColor = sc >= 7.8 ? "#2ee59d" : sc >= 5.2 ? "#ffc928" : "#ff4d6d";
+      ctx.fillStyle = scoreColor;
+      ctx.font = "800 44px 'Plus Jakarta Sans', system-ui, sans-serif";
+      ctx.fillText(sc.toFixed(1), x + 22, y + 166);
+
+      ctx.fillStyle = "#7b849b";
+      ctx.font = "700 18px 'Plus Jakarta Sans', system-ui, sans-serif";
+      ctx.fillText("/ 10", x + 100, y + 164);
+
+      // Grade pill right-aligned
+      const gradeStr = String(r?.grade || "").slice(0, 18);
+      ctx.font = "800 12px 'Plus Jakarta Sans', system-ui, sans-serif";
+      const gW = Math.min(180, ctx.measureText(gradeStr).width + 24);
+      const gX = x + w - gW - 18;
+      const gY = y + 138;
+      roundRect(gX, gY, gW, 28, 999);
+      ctx.fillStyle = "rgba(255,255,255,0.05)";
+      ctx.fill();
+      ctx.strokeStyle = "rgba(255,255,255,0.14)";
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      ctx.fillStyle = scoreColor;
+      ctx.textAlign = "center";
+      ctx.fillText(gradeStr, gX + gW / 2, gY + 18, gW - 12);
+      ctx.textAlign = "left";
+    };
+
+    const cardY = 82;
+    const cardW = 436;
+    const cardH = 186;
+    drawPlayerPanel(52, cardY, cardW, cardH, p1, r1, icon1Img, b1Img, winner.side === 1, isTie);
+    drawPlayerPanel(W - 52 - cardW, cardY, cardW, cardH, p2, r2, icon2Img, b2Img, winner.side === 2, isTie);
+
+    // Center VS / Category Tally column
+    const midX = W / 2;
+    ctx.textAlign = "center";
+    ctx.fillStyle = isTie ? "#38bdf8" : "#ffc928";
+    ctx.font = "800 40px 'Plus Jakarta Sans', system-ui, sans-serif";
+    ctx.fillText(isTie ? "TIE" : "VS", midX, cardY + 76);
+
+    roundRect(midX - 66, cardY + 94, 132, 46, 12);
+    ctx.fillStyle = "rgba(255,255,255,0.05)";
+    ctx.fill();
+    ctx.strokeStyle = "rgba(255,255,255,0.12)";
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    ctx.fillStyle = "#f8fafc";
+    ctx.font = "800 24px 'Plus Jakarta Sans', system-ui, sans-serif";
+    ctx.fillText(`${p1Wins}  –  ${p2Wins}`, midX, cardY + 125);
+
+    ctx.fillStyle = "#8a94ad";
+    ctx.font = "700 11px 'Plus Jakarta Sans', system-ui, sans-serif";
+    ctx.fillText("CATEGORIES WON", midX, cardY + 158);
+
+    if (!isTie && winner.margin > 0) {
+      ctx.fillStyle = "#2ee59d";
+      ctx.font = "800 12px 'Plus Jakarta Sans', system-ui, sans-serif";
+      ctx.fillText(`+${winner.margin} RATING PTS`, midX, cardY + 178);
+    }
+    ctx.textAlign = "left";
+
+    // Head-to-Head Category Table (skip first row since Rating is already in hero cards)
+    const tableRows = (rows || []).filter((r) => r.label !== "Strict BrawlVault Rating").slice(0, 7);
+    const tblX = 52;
+    const tblY = 288;
+    const tblW = W - 104;
+    const rowH = 40;
+    const tblH = tableRows.length * rowH + 14;
+
+    roundRect(tblX, tblY, tblW, tblH, 16);
+    ctx.fillStyle = "rgba(255,255,255,0.03)";
+    ctx.fill();
+    ctx.strokeStyle = "rgba(255,255,255,0.09)";
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    tableRows.forEach((row, idx) => {
+      const ry = tblY + 7 + idx * rowH;
+      if (idx > 0) {
+        ctx.strokeStyle = "rgba(255,255,255,0.05)";
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(tblX + 16, ry);
+        ctx.lineTo(tblX + tblW - 16, ry);
+        ctx.stroke();
+      }
+
+      const comparable = row.v1 != null && row.v2 != null;
+      const w1 = comparable && row.v1 > row.v2;
+      const w2 = comparable && row.v2 > row.v1;
+
+      if (w1) {
+        roundRect(tblX + 14, ry + 5, 290, rowH - 10, 8);
+        ctx.fillStyle = "rgba(46, 229, 157, 0.11)";
+        ctx.fill();
+      } else if (w2) {
+        roundRect(tblX + tblW - 304, ry + 5, 290, rowH - 10, 8);
+        ctx.fillStyle = "rgba(46, 229, 157, 0.11)";
+        ctx.fill();
+      }
+
+      ctx.font = w1 ? "800 17px 'Plus Jakarta Sans', system-ui, sans-serif" : "600 16px 'Plus Jakarta Sans', system-ui, sans-serif";
+      ctx.fillStyle = w1 ? "#2ee59d" : "#cbd5e1";
+      ctx.textAlign = "left";
+      ctx.fillText(String(row.fmt(row.v1)), tblX + 28, ry + 26, 260);
+
+      ctx.font = "700 13px 'Plus Jakarta Sans', system-ui, sans-serif";
+      ctx.fillStyle = "#8a94ad";
+      ctx.textAlign = "center";
+      ctx.fillText(String(row.label).toUpperCase(), midX, ry + 25, 360);
+
+      ctx.font = w2 ? "800 17px 'Plus Jakarta Sans', system-ui, sans-serif" : "600 16px 'Plus Jakarta Sans', system-ui, sans-serif";
+      ctx.fillStyle = w2 ? "#2ee59d" : "#cbd5e1";
+      ctx.textAlign = "right";
+      ctx.fillText(String(row.fmt(row.v2)), tblX + tblW - 28, ry + 26, 260);
+    });
+    ctx.textAlign = "left";
+
+    // Verdict Footer Strip
+    const vY = tblY + tblH + 16;
+    const vH = 54;
+    roundRect(tblX, vY, tblW, vH, 14);
+    ctx.fillStyle = isTie ? "rgba(56, 189, 248, 0.08)" : "rgba(255, 201, 40, 0.09)";
+    ctx.fill();
+    ctx.strokeStyle = isTie ? "rgba(56, 189, 248, 0.35)" : "rgba(255, 201, 40, 0.35)";
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    const verdictTxt = isTie
+      ? `VERDICT: Dead heat! ${p1.name} & ${p2.name} tied at ${r1.score.toFixed(1)}/10 (${p1Wins}–${p2Wins} across categories).`
+      : `VERDICT: ${winner.p.name} wins this 1v1${
+          winner.margin >= 1.5
+            ? ` convincingly (+${winner.margin} rating pts ahead, ${p1Wins}–${p2Wins} categories).`
+            : winner.margin >= 0.4
+              ? ` by +${winner.margin} rating pts (${p1Wins}–${p2Wins} across categories).`
+              : ` in a razor-close matchup (${p1Wins}–${p2Wins} across categories).`
+        }`;
+
+    ctx.fillStyle = "#f8fafc";
+    ctx.font = "700 16px 'Plus Jakarta Sans', system-ui, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(verdictTxt, midX, vY + 33, tblW - 40);
+    ctx.textAlign = "left";
+
+    const link = document.createElement("a");
+    const s1 = String(p1.name || "p1").replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 18);
+    const s2 = String(p2.name || "p2").replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 18);
+    link.download = `BrawlVault_1v1_${s1}_vs_${s2}.png`;
+    link.href = canvas.toDataURL("image/png");
+    link.click();
+  } finally {
+    if (btnEl) {
+      btnEl.disabled = false;
+      btnEl.textContent = prevLabel || "⬇ Battle PNG";
     }
   }
 }
