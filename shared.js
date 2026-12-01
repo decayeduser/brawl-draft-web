@@ -1209,18 +1209,136 @@ window.BV = (() => {
     return { user: currentUser, profile: currentProfile };
   })();
 
+  // ==================== PWA SERVICE WORKER & INSTALL PROMPT ====================
+  let deferredInstallPrompt = null;
+
+  function isPwaStandalone() {
+    try {
+      return (
+        window.matchMedia("(display-mode: standalone)").matches ||
+        window.navigator.standalone === true
+      );
+    } catch {
+      return false;
+    }
+  }
+
+  function isIosSafari() {
+    const ua = navigator.userAgent || "";
+    const isIos = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+    const isSafari = /Safari/.test(ua) && !/CriOS|FxiOS|EdgiOS/.test(ua);
+    return isIos && isSafari;
+  }
+
+  function openIosInstallModal() {
+    let modal = document.getElementById("bv-pwa-ios-modal");
+    if (!modal) {
+      modal = document.createElement("div");
+      modal.id = "bv-pwa-ios-modal";
+      modal.className = "modal-backdrop";
+      modal.setAttribute("role", "dialog");
+      modal.setAttribute("aria-modal", "true");
+      modal.setAttribute("aria-label", "Install BrawlVault App");
+      modal.innerHTML = `
+        <div class="modal-card acct-modal-card dyn-fade" style="max-width:420px;text-align:left;">
+          <button type="button" id="bv-pwa-ios-close" class="modal-close" aria-label="Close">✕</button>
+          <div class="verdict-eyebrow" style="margin-bottom:4px;">📲 INSTALL BRAWLVAULT APP</div>
+          <h3 class="brawl-title" style="font-size:20px;margin:0 0 10px;">Add to Home Screen (iOS)</h3>
+          <ol style="margin:0 0 14px;padding-left:20px;color:var(--muted);line-height:1.65;font-size:14px;">
+            <li>Tap Safari's <strong style="color:var(--text);">Share</strong> button (square with arrow up) at the bottom of your screen.</li>
+            <li>Scroll down and tap <strong style="color:var(--text);">Add to Home Screen</strong>.</li>
+            <li>Tap <strong style="color:var(--gold);">Add</strong> — BrawlVault will launch full-screen like a native app.</li>
+          </ol>
+          <button type="button" id="bv-pwa-ios-ok" class="btn btn-gold btn-sm" style="width:100%;">Got it</button>
+        </div>
+      `;
+      document.body.appendChild(modal);
+      const close = () => modal.classList.add("hidden");
+      modal.addEventListener("click", (e) => {
+        if (e.target === modal) close();
+      });
+      modal.querySelector("#bv-pwa-ios-close")?.addEventListener("click", close);
+      modal.querySelector("#bv-pwa-ios-ok")?.addEventListener("click", close);
+    }
+    modal.classList.remove("hidden");
+  }
+
+  async function triggerPwaInstall() {
+    if (deferredInstallPrompt) {
+      try {
+        deferredInstallPrompt.prompt();
+        const choice = await deferredInstallPrompt.userChoice;
+        if (choice && choice.outcome === "accepted") {
+          deferredInstallPrompt = null;
+          renderPwaFooterButton();
+        }
+      } catch {
+        // ignore prompt errors
+      }
+      return;
+    }
+    if (isIosSafari()) {
+      openIosInstallModal();
+    }
+  }
+
+  function renderPwaFooterButton() {
+    const footer = document.querySelector(".site-footer");
+    if (!footer) return;
+    let wrap = document.getElementById("bv-pwa-install-wrap");
+    const canInstall = !isPwaStandalone() && (Boolean(deferredInstallPrompt) || isIosSafari());
+    if (!canInstall) {
+      if (wrap) wrap.remove();
+      return;
+    }
+    if (!wrap) {
+      wrap = document.createElement("div");
+      wrap.id = "bv-pwa-install-wrap";
+      wrap.style.cssText = "margin-bottom:10px;display:flex;justify-content:center;";
+      wrap.innerHTML = `<button type="button" id="bv-pwa-install-btn" class="btn btn-ghost btn-sm" style="border-color:rgba(245,183,39,0.35);color:var(--gold);">📲 Install BrawlVault App</button>`;
+      footer.prepend(wrap);
+      wrap.querySelector("#bv-pwa-install-btn")?.addEventListener("click", triggerPwaInstall);
+    }
+  }
+
+  function initPwaSupport() {
+    if ("serviceWorker" in navigator) {
+      const proto = window.location.protocol;
+      if (proto === "https:" || window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1") {
+        window.addEventListener("load", () => {
+          navigator.serviceWorker.register("/sw.js", { scope: "/" }).catch(() => {});
+        });
+      }
+    }
+
+    window.addEventListener("beforeinstallprompt", (e) => {
+      e.preventDefault();
+      deferredInstallPrompt = e;
+      renderPwaFooterButton();
+    });
+
+    window.addEventListener("appinstalled", () => {
+      deferredInstallPrompt = null;
+      renderPwaFooterButton();
+    });
+
+    renderPwaFooterButton();
+  }
+
   if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", () => {
       syncGlobalNavLinks();
       renderGlobalNavAuth();
       renderGlobalNavSearch();
       centerActiveNavLinkOnMobile();
+      initPwaSupport();
     });
   } else {
     syncGlobalNavLinks();
     renderGlobalNavAuth();
     renderGlobalNavSearch();
     centerActiveNavLinkOnMobile();
+    initPwaSupport();
   }
 
   async function apiFetch(endpointPath, options = {}) {
@@ -1361,6 +1479,7 @@ window.BV = (() => {
     resolveProfileIconUrl,
     resolveMapUrl,
     attachPlayerTagAutocomplete,
+    triggerPwaInstall,
     formatMode,
     esc,
   };
