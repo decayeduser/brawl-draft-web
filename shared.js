@@ -2055,12 +2055,25 @@ window.BV = (() => {
     "Filter brawler...": "Savaşçı filtrele...",
   };
 
+  function readLangCookie() {
+    try {
+      const m = document.cookie.match(/(?:^|;\s*)bv_lang=(tr|en)(?:;|$)/);
+      return m ? m[1] : "";
+    } catch {
+      return "";
+    }
+  }
+
   function getLang() {
     try {
-      return localStorage.getItem(LANG_STORAGE_KEY) === "tr" ? "tr" : "en";
+      const stored = localStorage.getItem(LANG_STORAGE_KEY);
+      if (stored === "tr" || stored === "en") return stored;
     } catch {
-      return "en";
+      // ignore
     }
+    const ck = readLangCookie();
+    if (ck === "tr" || ck === "en") return ck;
+    return "en";
   }
 
   function applyLanguageToDom(lang = getLang()) {
@@ -2098,6 +2111,19 @@ window.BV = (() => {
     });
   }
 
+  let _langObserver = null;
+  let _langApplyTimer = null;
+
+  function ensureLangObserver() {
+    if (_langObserver || typeof MutationObserver === "undefined" || !document.body) return;
+    _langObserver = new MutationObserver(() => {
+      if (getLang() !== "tr") return;
+      clearTimeout(_langApplyTimer);
+      _langApplyTimer = setTimeout(() => applyLanguageToDom("tr"), 60);
+    });
+    _langObserver.observe(document.body, { childList: true, subtree: true });
+  }
+
   function setLang(lang) {
     const clean = lang === "tr" ? "tr" : "en";
     try {
@@ -2105,7 +2131,13 @@ window.BV = (() => {
     } catch {
       // ignore
     }
+    try {
+      document.cookie = `bv_lang=${clean}; path=/; max-age=31536000; SameSite=Lax`;
+    } catch {
+      // ignore
+    }
     applyLanguageToDom(clean);
+    if (clean === "tr") ensureLangObserver();
   }
 
   function renderLanguageSwitcher() {
@@ -2124,7 +2156,26 @@ window.BV = (() => {
     wrap.querySelectorAll("[data-bv-lang-btn]").forEach((btn) => {
       btn.addEventListener("click", () => setLang(btn.dataset.bvLangBtn));
     });
-    if (cur === "tr") applyLanguageToDom("tr");
+
+    window.addEventListener("storage", (e) => {
+      if (e.key === LANG_STORAGE_KEY) {
+        const next = getLang();
+        applyLanguageToDom(next);
+        if (next === "tr") ensureLangObserver();
+      }
+    });
+    window.addEventListener("pageshow", () => {
+      const saved = getLang();
+      if (saved === "tr") {
+        applyLanguageToDom("tr");
+        ensureLangObserver();
+      }
+    });
+
+    if (cur === "tr") {
+      applyLanguageToDom("tr");
+      ensureLangObserver();
+    }
   }
 
   function esc(str) {
