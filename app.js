@@ -2001,6 +2001,11 @@ document.addEventListener("DOMContentLoaded", () => {
   const mapThumbBtn = document.getElementById("draft-map-preview-btn");
   if (mapThumbBtn) mapThumbBtn.addEventListener("click", openMapZoomModal);
 
+  const mapStratBtn = document.getElementById("draft-map-strategy-btn");
+  if (mapStratBtn) {
+    mapStratBtn.addEventListener("click", () => BV.openMapStrategyModal?.(STATE.map, STATE.mode));
+  }
+
   const reviewModal = document.getElementById("draft-review-modal");
   const reviewClose = document.getElementById("draft-review-close");
   if (reviewClose && reviewModal) {

@@ -565,6 +565,7 @@ window.BVMapPool = (function () {
                 </div>
 
                 <div class="mp-map-actions">
+                  <button type="button" class="btn btn-ghost btn-sm" data-mp-strat-map="${BV.esc(m.map)}" data-mp-strat-mode="${BV.esc(m.mode)}">📋 Strategy</button>
                   <a href="${draftUrl}" class="btn btn-ghost btn-sm">⚔ Draft This Map</a>
                   <a href="${tierUrl}" class="btn btn-ghost btn-sm">📊 Map Tier List</a>
                 </div>
@@ -635,6 +636,12 @@ window.BVMapPool = (function () {
       btn.addEventListener("click", () => {
         uiState.status = btn.dataset.mpStatus;
         renderUI(containerEl, data, uiState);
+      });
+    });
+
+    containerEl.querySelectorAll("[data-mp-strat-map]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        BV.openMapStrategyModal?.(btn.dataset.mpStratMap, btn.dataset.mpStratMode);
       });
     });
   }

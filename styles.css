@@ -7042,3 +7042,71 @@ html, body {
 @media (max-width: 720px) {
   .squad-slots-grid { grid-template-columns: 1fr; }
 }
+
+/* ============================================================================
+   Phase 2 Polish — Meta Movers, Map Strategy Modal, Club Scanner & EN/TR Bar
+   ============================================================================ */
+.tier-movers-panel { margin-bottom: 14px; display: flex; flex-direction: column; gap: 10px; border-color: rgba(245, 183, 39, 0.24); }
+.movers-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.movers-rows { display: flex; flex-direction: column; gap: 8px; }
+.movers-group { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.movers-lbl { font-size: 11px; font-weight: 800; letter-spacing: 0.05em; min-width: 78px; }
+.movers-lbl-up { color: var(--green); }
+.movers-lbl-down { color: #fb7185; }
+.movers-chips { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.mover-chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 9px 4px 4px; border-radius: 999px; background: rgba(255,255,255,0.04); border: 1px solid var(--border); color: var(--text); font: inherit; font-size: 12px; cursor: pointer; transition: border-color 0.15s, transform 0.12s; }
+.mover-chip:hover { transform: translateY(-1px); border-color: var(--gold); }
+.mover-chip img { width: 22px; height: 22px; object-fit: contain; border-radius: 50%; background: #0b0d14; }
+.mover-name { font-weight: 700; }
+.mover-up { border-color: rgba(52, 211, 153, 0.35); }
+.mover-up .mover-delta { color: var(--green); }
+.mover-down { border-color: rgba(251, 113, 133, 0.35); }
+.mover-down .mover-delta { color: #fb7185; }
+
+/* Interactive Map Strategy Card Modal */
+.map-strat-card { max-width: 860px !important; width: 96% !important; text-align: left; }
+.map-strat-head { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
+.map-strat-thumb { width: 58px; height: 58px; object-fit: cover; border-radius: 12px; border: 1.5px solid rgba(245, 183, 39, 0.5); background: #0b0d14; flex-shrink: 0; }
+.ms-layout { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 14px; align-items: start; }
+.ms-map-visual { display: flex; flex-direction: column; gap: 8px; padding: 8px; border-radius: var(--radius-md); background: rgba(255,255,255,0.03); border: 1px solid var(--border); }
+.ms-map-visual img { width: 100%; border-radius: 10px; display: block; }
+.ms-lane-guides { display: flex; justify-content: space-between; gap: 4px; flex-wrap: wrap; }
+.ms-sections { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.ms-sec { padding: 10px 12px; border-radius: var(--radius-sm); background: rgba(255,255,255,0.03); border: 1px solid var(--border); }
+.ms-sec-title { font-size: 11px; font-weight: 800; letter-spacing: 0.05em; color: var(--gold); margin-bottom: 8px; }
+.ms-trio-box { border-color: rgba(245, 183, 39, 0.35); background: rgba(245, 183, 39, 0.06); }
+.ms-trio-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.ms-trio-card { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px; border-radius: var(--radius-sm); background: rgba(0,0,0,0.28); border: 1px solid var(--border); text-align: center; }
+.ms-trio-slot { font-size: 9px; font-weight: 800; letter-spacing: 0.05em; color: var(--gold); }
+.ms-trio-card img { width: 42px; height: 42px; object-fit: contain; }
+.ms-trio-card strong { font-size: 12px; }
+.ms-trio-card small { font-size: 11px; color: var(--green); font-weight: 700; }
+.ms-two-col { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.ms-chip-grid { display: flex; flex-direction: column; gap: 6px; }
+.ms-b-chip { display: flex; align-items: center; gap: 8px; padding: 5px 8px; border-radius: 9px; background: rgba(255,255,255,0.03); border: 1px solid var(--border); }
+.ms-b-chip img { width: 30px; height: 30px; object-fit: contain; flex-shrink: 0; }
+.ms-b-chip > div { display: flex; flex-direction: column; min-width: 0; line-height: 1.25; }
+.ms-b-chip strong { font-size: 12px; display: inline-flex; align-items: center; gap: 5px; }
+.ms-b-chip span { font-size: 11px; color: var(--muted); }
+.ms-footer-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; justify-content: flex-end; }
+
+/* Club Roster Scanner + 1v1 Row */
+.club-member-row-wrap { display: flex; align-items: stretch; gap: 6px; }
+.club-member-row-wrap .club-member-row { flex: 1; min-width: 0; }
+.club-member-1v1-btn { flex-shrink: 0; align-self: center; white-space: nowrap; }
+.club-carries-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; }
+.club-carry-card { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 10px; border-radius: var(--radius-sm); background: rgba(255,255,255,0.03); border: 1px solid var(--border); }
+.club-carry-main { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; background: transparent; border: 0; color: var(--text); font: inherit; cursor: pointer; padding: 0; }
+.club-carry-rank { font-size: 16px; font-weight: 800; flex-shrink: 0; width: 26px; text-align: center; }
+
+/* EN / TR Language Switcher in Footer */
+.bv-lang-bar { display: inline-flex; align-items: center; gap: 4px; margin-top: 10px; padding: 3px 6px; border-radius: 999px; background: rgba(255,255,255,0.04); border: 1px solid var(--border); }
+.bv-lang-lbl { font-size: 12px; padding: 0 3px; }
+.bv-lang-btn { background: transparent; border: 0; color: var(--muted); font: inherit; font-size: 11px; font-weight: 800; padding: 3px 9px; border-radius: 999px; cursor: pointer; transition: background 0.15s, color 0.15s; }
+.bv-lang-btn.active { background: var(--gold); color: #09090b; }
+
+@media (max-width: 760px) {
+  .ms-layout { grid-template-columns: 1fr; }
+  .ms-two-col { grid-template-columns: 1fr; }
+  .ms-map-visual img { max-height: 220px; object-fit: contain; }
+}

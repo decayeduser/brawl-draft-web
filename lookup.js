@@ -2615,21 +2615,117 @@ function renderClubMembersListHtml(c) {
           else if (tr < 30000) mTag = `<span class="mj-pill mj-low">UNDER 30K</span>`;
           else if (tr < 50000) mTag = `<span class="mj-pill mj-warn">BELOW 50K</span>`;
           return `
-            <button type="button" class="club-member-row" data-tag="${BV.esc(m.tag || "")}">
-              <span class="member-rank">#${idx + 1}</span>
-              <div class="member-info">
-                <div class="member-name-row">
-                  <strong>${BV.esc(m.name || "Member")}</strong>
-                  ${mTag}
+            <div class="club-member-row-wrap">
+              <button type="button" class="club-member-row" data-tag="${BV.esc(m.tag || "")}">
+                <span class="member-rank">#${idx + 1}</span>
+                <div class="member-info">
+                  <div class="member-name-row">
+                    <strong>${BV.esc(m.name || "Member")}</strong>
+                    ${mTag}
+                  </div>
+                  <span class="member-meta">${BV.esc(m.tag || "")} • ${BV.esc(m.role || "member")}</span>
                 </div>
-                <span class="member-meta">${BV.esc(m.tag || "")} • ${BV.esc(m.role || "member")}</span>
-              </div>
-              <span class="member-trophies">🏆 ${tr.toLocaleString()}</span>
-            </button>
+                <span class="member-trophies">🏆 ${tr.toLocaleString()}</span>
+              </button>
+              <button type="button" class="btn btn-ghost btn-sm club-member-1v1-btn" data-1v1-tag="${BV.esc(m.tag || "")}" title="Launch 1v1 Battle vs ${BV.esc(m.name || "Member")}">⚔ 1v1</button>
+            </div>
           `;
         })
         .join("")
     : `<div class="empty-card">No clan members match this filter.</div>`;
+}
+
+function launchClubmate1v1(memberTag) {
+  const target = BV.normalizeTag(memberTag);
+  if (!target) return;
+  const saved = BV.getSavedTag();
+  setLookupType("compare");
+  const inp1 = document.getElementById("lookup-tag-input");
+  const inp2 = document.getElementById("lookup-tag-input-2");
+  if (saved && saved !== target) {
+    if (inp1) inp1.value = saved;
+    if (inp2) inp2.value = target;
+    runCompare(saved, target);
+  } else {
+    if (inp1) inp1.value = target;
+    if (inp2) {
+      inp2.value = "";
+      inp2.focus();
+    }
+  }
+  window.scrollTo({ top: 0, behavior: "smooth" });
+}
+
+function renderClubCompareCard(c1, c2) {
+  const r1 = computeStrictClubRating(c1);
+  const r2 = computeStrictClubRating(c2);
+  const m1 = c1.members || [];
+  const m2 = c2.members || [];
+  const top5Avg = (ms) => {
+    const sorted = [...ms].sort((a, b) => (b.trophies || 0) - (a.trophies || 0)).slice(0, 5);
+    return sorted.length ? Math.round(sorted.reduce((a, x) => a + (x.trophies || 0), 0) / sorted.length) : 0;
+  };
+  const cntAbove = (ms, th) => ms.filter((x) => (x.trophies || 0) >= th).length;
+
+  const rows = [
+    { label: "Strict Clan Rating", v1: r1.score, v2: r2.score, fmt: (v) => `${v.toFixed(1)} / 10` },
+    { label: "Total Trophies", v1: c1.trophies || 0, v2: c2.trophies || 0, fmt: (v) => `🏆 ${v.toLocaleString()}` },
+    { label: "Average Member 🏆", v1: c1.avg_trophies || 0, v2: c2.avg_trophies || 0, fmt: (v) => v.toLocaleString() },
+    { label: "Top 5 Carries Avg", v1: top5Avg(m1), v2: top5Avg(m2), fmt: (v) => v.toLocaleString() },
+    { label: "Members", v1: c1.member_count || m1.length, v2: c2.member_count || m2.length, fmt: (v) => `${v} / 30` },
+    { label: "50k+ Carries", v1: cntAbove(m1, 50000), v2: cntAbove(m2, 50000), fmt: (v) => `${v}` },
+    { label: "80k+ Aces", v1: cntAbove(m1, 80000), v2: cntAbove(m2, 80000), fmt: (v) => `${v}` },
+  ];
+
+  let w1 = 0;
+  let w2 = 0;
+  rows.forEach((row) => {
+    if (row.v1 > row.v2) w1 += 1;
+    else if (row.v2 > row.v1) w2 += 1;
+  });
+  const isTie = r1.score === r2.score && w1 === w2;
+  const winSide = isTie ? 0 : r1.score > r2.score || (r1.score === r2.score && w1 > w2) ? 1 : 2;
+
+  return `
+    <div class="compare-hero dyn-fade" style="margin-top:12px;">
+      <div class="compare-players-row">
+        <div class="cmp-player-card ${winSide === 1 ? "cmp-winner" : ""}">
+          ${winSide === 1 ? '<span class="cmp-crown">👑 WINNER</span>' : isTie ? '<span class="cmp-crown">🤝 TIE</span>' : ""}
+          <h3 class="brawl-title">🛡 ${BV.esc(c1.name)}</h3>
+          <div class="profile-tag">${BV.esc(c1.tag)}</div>
+          <div class="cmp-big-score">${r1.score.toFixed(1)}<small>/10</small></div>
+          <span class="rating-grade">${BV.esc(r1.grade)}</span>
+        </div>
+        <div class="cmp-vs-center">
+          <div class="brawl-title cmp-vs-text">${isTie ? "TIE" : "VS"}</div>
+          <div class="cmp-tally">${w1} – ${w2}</div>
+          <div class="muted-tag">Categories Won</div>
+        </div>
+        <div class="cmp-player-card ${winSide === 2 ? "cmp-winner" : ""}">
+          ${winSide === 2 ? '<span class="cmp-crown">👑 WINNER</span>' : isTie ? '<span class="cmp-crown">🤝 TIE</span>' : ""}
+          <h3 class="brawl-title">🛡 ${BV.esc(c2.name)}</h3>
+          <div class="profile-tag">${BV.esc(c2.tag)}</div>
+          <div class="cmp-big-score">${r2.score.toFixed(1)}<small>/10</small></div>
+          <span class="rating-grade">${BV.esc(r2.grade)}</span>
+        </div>
+      </div>
+      <div class="cmp-table" style="margin-top:12px;">
+        ${rows
+          .map((row) => {
+            const c1Win = row.v1 > row.v2 ? "cmp-cell-win" : "";
+            const c2Win = row.v2 > row.v1 ? "cmp-cell-win" : "";
+            return `
+              <div class="cmp-row">
+                <div class="cmp-val cmp-left ${c1Win}">${BV.esc(row.fmt(row.v1))}</div>
+                <div class="cmp-cat">${BV.esc(row.label)}</div>
+                <div class="cmp-val cmp-right ${c2Win}">${BV.esc(row.fmt(row.v2))}</div>
+              </div>
+            `;
+          })
+          .join("")}
+      </div>
+    </div>
+  `;
 }
 
 function renderDynamicClubWorkspace() {
@@ -2641,7 +2737,56 @@ function renderDynamicClubWorkspace() {
 
   const totalCount = Math.max(1, c.member_count || (c.members || []).length);
 
+  if (LOOKUP_STATE.clubTab === "compare") {
+    container.innerHTML = `
+      <section class="panel dyn-fade">
+        <div class="verdict-eyebrow" style="margin-bottom:4px;">⚔ CLAN VS. CLAN SCANNER</div>
+        <h3 class="brawl-title" style="font-size:19px;margin:0 0 8px;">Compare ${BV.esc(c.name)} Against Any Rival Clan</h3>
+        <form id="club-compare-form" class="tag-input-row" style="max-width:460px;">
+          <input type="text" id="club-compare-tag-input" class="search-input tag-field" placeholder="Enter Rival Clan Tag (e.g. #2PP...)" autocomplete="off" autocapitalize="characters" spellcheck="false" />
+          <button type="submit" id="club-compare-btn" class="btn btn-gold btn-sm">⚔ Compare Clans</button>
+        </form>
+        <div id="club-compare-result" style="margin-top:12px;">
+          ${LOOKUP_STATE.lastCompareClub ? renderClubCompareCard(c, LOOKUP_STATE.lastCompareClub) : `<div class="muted-tag">Enter another Clan #TAG above for a full side-by-side trophy, Top-5 carry, and rating breakdown.</div>`}
+        </div>
+      </section>
+    `;
+    document.getElementById("club-compare-form")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const inp = document.getElementById("club-compare-tag-input");
+      const btn = document.getElementById("club-compare-btn");
+      const out = document.getElementById("club-compare-result");
+      const norm = BV.normalizeTag(inp?.value || "");
+      if (!norm || norm.length < 4) {
+        if (out) out.innerHTML = `<div class="empty-card error-card">Enter a valid Brawl Stars Clan tag.</div>`;
+        return;
+      }
+      if (btn) { btn.disabled = true; btn.textContent = "..."; }
+      if (out) out.innerHTML = BV.renderSkeleton ? BV.renderSkeleton("profile") : `<div class="empty-card">Loading rival clan ${BV.esc(norm)}...</div>`;
+      try {
+        const rival = await BV.apiFetch(`/api/v1/club/${encodeURIComponent(BV.tagForUrl(norm))}`);
+        LOOKUP_STATE.lastCompareClub = rival;
+        if (out) out.innerHTML = renderClubCompareCard(c, rival);
+      } catch (err) {
+        if (out) out.innerHTML = `<div class="empty-card error-card">${BV.esc(err?.message || "Could not load rival clan.")}</div>`;
+      } finally {
+        if (btn) { btn.disabled = false; btn.textContent = "⚔ Compare Clans"; }
+      }
+    });
+    return;
+  }
+
   if (LOOKUP_STATE.clubTab === "overview") {
+    const membersSorted = [...(c.members || [])].sort((a, b) => (b.trophies || 0) - (a.trophies || 0));
+    const top5 = membersSorted.slice(0, 5);
+    const aces80k = membersSorted.filter((m) => (m.trophies || 0) >= 80000).length;
+    const carries50k = membersSorted.filter((m) => (m.trophies || 0) >= 50000).length;
+    const under30k = membersSorted.filter((m) => (m.trophies || 0) < 30000).length;
+    const openSlots = Math.max(0, 30 - (c.member_count || membersSorted.length));
+    const spread = top5.length && membersSorted.length > 1
+      ? Math.max(0, (top5[0].trophies || 0) - (membersSorted[membersSorted.length - 1].trophies || 0))
+      : 0;
+
     const tierBarHtml = `
       <div class="club-dist-wrap">
         <div class="club-dist-bar">
@@ -2660,11 +2805,67 @@ function renderDynamicClubWorkspace() {
         </div>
       </div>
     `;
+
+    const carriesHtml = top5.length
+      ? `
+        <section class="panel dyn-fade">
+          <div class="coaching-header" style="margin-bottom:10px;">
+            <div>
+              <div class="verdict-eyebrow" style="margin:0;">🛡 CLAN ROSTER RANKED SCANNER</div>
+              <h3 class="brawl-title coaching-heading">Top 5 Clan Carries &amp; Roster Health</h3>
+            </div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              <span class="stat-chip chip-pick">80k+ Aces: ${aces80k}</span>
+              <span class="stat-chip">50k+ Carries: ${carries50k}</span>
+              <span class="stat-chip">&lt;30k Slots: ${under30k}</span>
+              <span class="stat-chip">Open: ${openSlots}</span>
+            </div>
+          </div>
+          <div class="club-carries-grid">
+            ${top5
+              .map((m, idx) => {
+                const medal = idx === 0 ? "🥇" : idx === 1 ? "🥈" : idx === 2 ? "🥉" : `#${idx + 1}`;
+                return `
+                  <div class="club-carry-card">
+                    <button type="button" class="club-carry-main" data-inspect-clubmate="${BV.esc(m.tag || "")}">
+                      <span class="club-carry-rank">${medal}</span>
+                      <div style="min-width:0;text-align:left;">
+                        <strong style="display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${BV.esc(m.name || "Member")}</strong>
+                        <span class="muted-tag" style="font-size:11px;">🏆 ${(m.trophies || 0).toLocaleString()} • ${BV.esc(m.role || "member")}</span>
+                      </div>
+                    </button>
+                    <button type="button" class="btn btn-ghost btn-sm" data-1v1-tag="${BV.esc(m.tag || "")}" title="1v1 Battle vs ${BV.esc(m.name || "Member")}">⚔ 1v1</button>
+                  </div>
+                `;
+              })
+              .join("")}
+          </div>
+          <div class="muted-tag" style="margin-top:10px;font-size:12px;">
+            Trophy spread (Top #1 vs Bottom): <strong>${spread.toLocaleString()} 🏆</strong> • Tap any carry to inspect their Lv 11s &amp; Ranked Tier, or tap <strong>⚔ 1v1</strong> to battle them.
+          </div>
+        </section>
+      `
+      : "";
+
     container.innerHTML = `
       <div class="overview-stack dyn-fade">
         ${renderVerdictCard("CLAN JUDGE • LIVE COMMUNITY BENCHMARK", verdict, tierBarHtml)}
+        ${carriesHtml}
       </div>
     `;
+    container.querySelectorAll("[data-inspect-clubmate]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const mTag = btn.dataset.inspectClubmate;
+        if (!mTag) return;
+        setLookupType("player");
+        document.getElementById("lookup-tag-input").value = mTag;
+        runLookup("player", mTag);
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      });
+    });
+    container.querySelectorAll("[data-1v1-tag]").forEach((btn) => {
+      btn.addEventListener("click", () => launchClubmate1v1(btn.dataset["1v1Tag"]));
+    });
     return;
   }
 
@@ -2721,6 +2922,12 @@ function renderDynamicClubWorkspace() {
         window.scrollTo({ top: 0, behavior: "smooth" });
       });
     });
+    listEl.querySelectorAll("[data-1v1-tag]").forEach((btn) => {
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        launchClubmate1v1(btn.dataset["1v1Tag"]);
+      });
+    });
   };
   const refreshMembers = () => {
     const listEl = document.getElementById("club-exp-list");
@@ -2755,6 +2962,7 @@ function renderDynamicClubWorkspace() {
 
 function renderClubProfile(c) {
   LOOKUP_STATE.lastClub = c;
+  LOOKUP_STATE.lastCompareClub = null;
   LOOKUP_STATE.clubTab = "overview";
   LOOKUP_STATE.clubSearch = "";
   LOOKUP_STATE.clubFilter = "all";
@@ -2822,8 +3030,9 @@ function renderClubProfile(c) {
     </div>
 
     <nav class="lookup-dyn-tabs" aria-label="Clan sections">
-      <button type="button" class="lookup-dyn-tab active" data-ctab="overview">Overview</button>
+      <button type="button" class="lookup-dyn-tab active" data-ctab="overview">Overview &amp; Scanner</button>
       <button type="button" class="lookup-dyn-tab" data-ctab="members">Members <span class="lookup-dyn-count">${memberCount} / 30</span></button>
+      <button type="button" class="lookup-dyn-tab" data-ctab="compare">⚔ Clan vs Clan</button>
     </nav>
 
     <div id="club-sub-content"></div>

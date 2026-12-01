@@ -1505,6 +1505,7 @@ window.BV = (() => {
       renderGlobalNavSearch();
       centerActiveNavLinkOnMobile();
       initPwaSupport();
+      renderLanguageSwitcher();
     });
   } else {
     syncGlobalNavLinks();
@@ -1512,6 +1513,7 @@ window.BV = (() => {
     renderGlobalNavSearch();
     centerActiveNavLinkOnMobile();
     initPwaSupport();
+    renderLanguageSwitcher();
   }
 
   async function apiFetch(endpointPath, options = {}) {
@@ -1792,6 +1794,339 @@ window.BV = (() => {
     return `<span class="ranked-crest-pill ${st.cls} ${verified ? "" : "rk-est"}" title="${esc(titleTxt)}">${st.icon} <strong>${esc(rankedInfo.tier_name)}</strong>${verified && rankedInfo.ranked_score != null ? ` <small>${rankedInfo.ranked_score}/100</small>` : ""}${peakPart}</span>`;
   }
 
+  // ==================== INTERACTIVE MAP STRATEGY CARD MODAL ====================
+  const mapStrategyCache = new Map();
+
+  async function openMapStrategyModal(mapName, modeName = "") {
+    const cleanMap = String(mapName || "").trim();
+    if (!cleanMap) return;
+
+    let modal = document.getElementById("bv-map-strategy-modal");
+    if (!modal) {
+      modal = document.createElement("div");
+      modal.id = "bv-map-strategy-modal";
+      modal.className = "modal-backdrop";
+      modal.setAttribute("role", "dialog");
+      modal.setAttribute("aria-modal", "true");
+      modal.setAttribute("aria-label", "Map Strategy Cheat-Sheet");
+      modal.addEventListener("click", (e) => {
+        if (e.target === modal) modal.classList.add("hidden");
+      });
+      document.body.appendChild(modal);
+    }
+
+    const mapImg = resolveMapUrl(cleanMap);
+    const modeLabel = modeName ? formatMode(modeName) : "Ranked Map";
+    modal.innerHTML = `
+      <div class="modal-card map-strat-card dyn-fade">
+        <button type="button" id="bv-map-strat-close" class="modal-close" aria-label="Close">✕</button>
+        <div class="map-strat-head">
+          ${mapImg ? `<img src="${mapImg}" alt="${esc(cleanMap)}" class="map-strat-thumb" onerror="this.style.display='none'" />` : ""}
+          <div>
+            <div class="verdict-eyebrow" style="margin:0;">🗺 MAP STRATEGY CHEAT-SHEET • ${esc(modeLabel.toUpperCase())}</div>
+            <h3 class="brawl-title" style="font-size:22px;margin:2px 0 4px;">${esc(cleanMap)}</h3>
+            <div id="bv-map-strat-sub" class="muted-tag">Loading live pro picks, lane roles &amp; bans...</div>
+          </div>
+        </div>
+        <div id="bv-map-strat-body">${renderSkeleton("counters")}</div>
+      </div>
+    `;
+    modal.classList.remove("hidden");
+    modal.querySelector("#bv-map-strat-close")?.addEventListener("click", () => modal.classList.add("hidden"));
+
+    try {
+      let data = mapStrategyCache.get(cleanMap);
+      if (!data) {
+        data = await apiFetch(`/api/v1/tierlist?map=${encodeURIComponent(cleanMap)}`);
+        mapStrategyCache.set(cleanMap, data);
+      }
+      const tiers = data?.tiers || {};
+      const all = [
+        ...(tiers.S || []),
+        ...(tiers.A || []),
+        ...(tiers.B || []),
+        ...(tiers.C || []),
+        ...(tiers.D || []),
+      ];
+      all.sort((a, b) => (b.meta_score - a.meta_score) || (b.win_rate - a.win_rate));
+
+      const subEl = modal.querySelector("#bv-map-strat-sub");
+      if (subEl) {
+        subEl.textContent = `Based on ${(data?.sample_matches || 0).toLocaleString()} live pro Ranked matches`;
+      }
+
+      const mustBans = [...all]
+        .sort((a, b) => (b.meta_score * 0.65 + b.pick_rate * 2.2) - (a.meta_score * 0.65 + a.pick_rate * 2.2))
+        .slice(0, 5);
+      const topMids = all.filter((b) => {
+        const r = getBrawlerLaneRole(b.name).role;
+        return r === "mid" || r === "flex";
+      }).slice(0, 5);
+      const topLanes = all.filter((b) => {
+        const r = getBrawlerLaneRole(b.name).role;
+        return r === "lane" || r === "flex";
+      }).slice(0, 6);
+
+      // Build balanced #1 Trio Comp: 1 pure Mid (or Flex) + 2 distinct Side Lanes/Flex
+      const trio = [];
+      const seenTrio = new Set();
+      const firstMid = all.find((b) => getBrawlerLaneRole(b.name).role === "mid") || topMids[0];
+      if (firstMid) {
+        trio.push({ b: firstMid, slot: "MID" });
+        seenTrio.add(firstMid.name);
+      }
+      for (const cand of all) {
+        if (trio.length >= 3) break;
+        if (seenTrio.has(cand.name)) continue;
+        const r = getBrawlerLaneRole(cand.name).role;
+        if (r === "lane" || r === "flex") {
+          trio.push({ b: cand, slot: trio.length === 1 ? "LEFT LANE" : "RIGHT LANE" });
+          seenTrio.add(cand.name);
+        }
+      }
+
+      const renderMiniRow = (list, statFn) =>
+        list.length
+          ? list
+              .map((b) => {
+                const lr = getBrawlerLaneRole(b.name);
+                return `
+                  <div class="ms-b-chip">
+                    <img src="${resolvePortraitUrl(b.portrait, b.id)}" alt="${esc(b.name)}" loading="lazy" onerror="this.onerror=null;this.src='https://cdn.brawlify.com/brawlers/borderless/${b.id}.png'" />
+                    <div>
+                      <strong>${esc(b.name)} <span class="lane-dot ${lr.cls}">${lr.label}</span></strong>
+                      <span>${statFn(b)}</span>
+                    </div>
+                  </div>
+                `;
+              })
+              .join("")
+          : `<span class="muted-tag">Gathering more samples...</span>`;
+
+      const draftUrl = `/drafting/?${modeName ? `mode=${encodeURIComponent(modeName)}&` : ""}map=${encodeURIComponent(cleanMap)}`;
+      const tierUrl = `/tierlist/?${modeName ? `mode=${encodeURIComponent(modeName)}&` : ""}map=${encodeURIComponent(cleanMap)}`;
+
+      const bodyEl = modal.querySelector("#bv-map-strat-body");
+      if (bodyEl) {
+        bodyEl.innerHTML = `
+          <div class="ms-layout">
+            ${
+              mapImg
+                ? `<div class="ms-map-visual">
+                    <img src="${mapImg}" alt="${esc(cleanMap)} layout" onerror="this.parentElement.style.display='none'" />
+                    <div class="ms-lane-guides">
+                      <span class="lane-badge lane-side">⚔ LEFT LANE</span>
+                      <span class="lane-badge lane-mid">🎯 MID / CARRIER</span>
+                      <span class="lane-badge lane-side">⚔ RIGHT LANE</span>
+                    </div>
+                  </div>`
+                : ""
+            }
+            <div class="ms-sections">
+              ${
+                trio.length === 3
+                  ? `
+                    <div class="ms-sec ms-trio-box">
+                      <div class="ms-sec-title">🏆 RECOMMENDED BALANCED TRIO COMP</div>
+                      <div class="ms-trio-row">
+                        ${trio
+                          .map(
+                            (t) => `
+                              <div class="ms-trio-card">
+                                <span class="ms-trio-slot">${t.slot}</span>
+                                <img src="${resolvePortraitUrl(t.b.portrait, t.b.id)}" alt="${esc(t.b.name)}" onerror="this.onerror=null;this.src='https://cdn.brawlify.com/brawlers/borderless/${t.b.id}.png'" />
+                                <strong>${esc(t.b.name)}</strong>
+                                <small>${t.b.win_rate}% WR</small>
+                              </div>
+                            `
+                          )
+                          .join("")}
+                      </div>
+                    </div>
+                  `
+                  : ""
+              }
+
+              <div class="ms-sec">
+                <div class="ms-sec-title" style="color:#fb7185;">🚫 TOP MUST-BANS</div>
+                <div class="ms-chip-grid">${renderMiniRow(mustBans, (b) => `${b.win_rate}% WR • ${b.pick_rate}% PR`)}</div>
+              </div>
+
+              <div class="ms-two-col">
+                <div class="ms-sec">
+                  <div class="ms-sec-title" style="color:#38bdf8;">🎯 TOP MID / CARRIERS</div>
+                  <div class="ms-chip-grid">${renderMiniRow(topMids, (b) => `${b.win_rate}% WR • ${b.tier} Tier`)}</div>
+                </div>
+                <div class="ms-sec">
+                  <div class="ms-sec-title" style="color:#fb923c;">⚔ TOP SIDE LANES</div>
+                  <div class="ms-chip-grid">${renderMiniRow(topLanes, (b) => `${b.win_rate}% WR • ${b.tier} Tier`)}</div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="ms-footer-actions">
+            <a href="${draftUrl}" class="btn btn-gold btn-sm" style="text-decoration:none;">⚔ Draft This Map →</a>
+            <a href="${tierUrl}" class="btn btn-ghost btn-sm" style="text-decoration:none;">📊 Full Map Tier List →</a>
+          </div>
+        `;
+      }
+    } catch (err) {
+      const bodyEl = modal.querySelector("#bv-map-strat-body");
+      if (bodyEl) {
+        bodyEl.innerHTML = `<div class="empty-card error-card">${esc(err?.message || "Could not load map strategy data.")}</div>`;
+      }
+    }
+  }
+
+  // ==================== MULTI-LANGUAGE SWITCHER (EN / TR) ====================
+  const LANG_STORAGE_KEY = "bv_lang_v1";
+  const TR_EXACT = {
+    "Home": "Ana Sayfa",
+    "Drafting": "Draft",
+    "Tier List": "Sıralama",
+    "Counter Picker": "Karşı Seçim",
+    "Personal Training": "Antrenman",
+    "Guides": "Rehberler",
+    "Player/Clan Lookup": "Oyuncu/Klan Arama",
+    "Sign In": "Giriş Yap",
+    "Friends": "Arkadaşlar",
+    "Search": "Ara",
+    "Load": "Yükle",
+    "Connect": "Bağla",
+    "All Lanes": "Tüm Koridorlar",
+    "🎯 Mid / Carrier": "🎯 Orta / Taşıyıcı",
+    "⚔ Side Lane": "⚔ Yan Koridor",
+    "🔄 Flex": "🔄 Esnek",
+    "🔄 Flex (Mid / Lane)": "🔄 Esnek (Orta / Yan)",
+    "RANKED DRAFT AI": "DERECELİ DRAFT AI",
+    "AI META TIER LIST": "AI META SIRALAMASI",
+    "⚔ COUNTER PICKER": "⚔ KARŞI SEÇİM",
+    "PERSONAL TRAINING": "KİŞİSEL ANTRENMAN",
+    "PLAYER/CLAN LOOKUP": "OYUNCU/KLAN ARAMA",
+    "TOP 10 AI PICKS": "EN İYİ 10 AI SEÇİMİ",
+    "⚡ Try Instant Draft Demo →": "⚡ Hemen Draft Demosunu Dene →",
+    "⚔ Launch Drafting AI": "⚔ Draft AI'yı Başlat",
+    "✦ Personal Training": "✦ Kişisel Antrenman",
+    "📲 Get App": "📲 Uygulamayı İndir",
+    "✦ AI Review": "✦ AI İnceleme",
+    "🔗 Share": "🔗 Paylaş",
+    "⬇ Board PNG": "⬇ Pano PNG",
+    "↩ Undo": "↩ Geri Al",
+    "↺ Reset": "↺ Sıfırla",
+    "📋 Card": "📋 Harita Kartı",
+    "👥 + Squad": "👥 + Takım",
+    "⚡ Sample Pro": "⚡ Örnek Pro",
+    "⚡ Try Demo": "⚡ Demo Dene",
+    "⚡ Demo": "⚡ Demo",
+    "👤 Player": "👤 Oyuncu",
+    "🛡 Clan": "🛡 Klan",
+    "⚔ 1v1 Battle": "⚔ 1v1 Kapışma",
+    "👤 Player Coach": "👤 Oyuncu Koçu",
+    "🛡 Clan Coach": "🛡 Klan Koçu",
+    "✦ Vault AI Coach & Upgrades": "✦ Vault AI Koç & Yükseltmeler",
+    "🎯 Draft Trainer": "🎯 Draft Antrenörü",
+    "🧠 Vault AI Sparring Review": "🧠 Vault AI Maç Analizi",
+    "🏆 Leaderboard": "🏆 Liderlik Tablosu",
+    "MODE": "MOD",
+    "MAP": "HARİTA",
+    "FIRST PICK": "İLK SEÇİM",
+    "MY POWER 11 FILTER": "SEVİYE 11 FİLTRESİ",
+    "ENEMY BRAWLER": "RAKİP SAVAŞÇI",
+    "MAP (OPTIONAL)": "HARİTA (İSTEĞE BAĞLI)",
+    "QUICK PICK": "HIZLI SEÇİM",
+    "SEARCH": "ARA",
+    "Streak": "Seri",
+    "Best Streak": "En İyi Seri",
+    "Accuracy": "Doğruluk",
+    "BLUE TEAM (ALLY)": "MAVİ TAKIM (SEN)",
+    "RED TEAM (ENEMY)": "KIRMIZI TAKIM (RAKİP)",
+    "TAP ANY ENEMY BRAWLER TO FIND COUNTERS": "KARŞI SEÇİMLERİNİ GÖRMEK İÇİN BİR SAVAŞÇIYA DOKUN",
+    "Load Any Player or Clan Tag": "Herhangi Bir Oyuncu veya Klan Etiketi Yükle",
+    "Connect Your Brawl Stars #TAG": "Brawl Stars #TAG'ini Bağla",
+  };
+  const TR_PLACEHOLDERS = {
+    "Search #TAG...": "#TAG Ara...",
+    "Enter Player Tag (e.g. #2PP)": "Oyuncu Etiketi Gir (örn. #2PP)",
+    "Player 2 Tag (e.g. #800)": "2. Oyuncu Etiketi (örn. #800)",
+    "Player Tag (#2PP)": "Oyuncu #TAG (#2PP)",
+    "Search brawler... (press /)": "Savaşçı ara... (/ tuşu)",
+    "Find brawler...": "Savaşçı bul...",
+    "Filter brawler...": "Savaşçı filtrele...",
+  };
+
+  function getLang() {
+    try {
+      return localStorage.getItem(LANG_STORAGE_KEY) === "tr" ? "tr" : "en";
+    } catch {
+      return "en";
+    }
+  }
+
+  function applyLanguageToDom(lang = getLang()) {
+    document.documentElement.lang = lang;
+    const selectors =
+      ".nav-link, .page-title, .home-cmd-title, .rec-title, .section-bar-title, .coaching-heading, .filter-label, .control-group label, .home-cta, .lookup-type-btn, .lookup-dyn-tab, .filter-pill, .btn, .team-header > span:first-child, .training-score-strip .stat-tile > span, .home-cmd-card h2";
+    document.querySelectorAll(selectors).forEach((el) => {
+      if (el.id === "bv-lang-en" || el.id === "bv-lang-tr") return;
+      if (el.children.length > 0 && !el.classList.contains("home-cmd-title")) return;
+      if (el.classList.contains("home-cmd-title")) {
+        if (!el.dataset.bvEnHtml) el.dataset.bvEnHtml = el.innerHTML;
+        el.innerHTML = lang === "tr" ? 'DAHA FAZLA <span class="gold-text">DERECELİ</span> MAÇ KAZAN' : el.dataset.bvEnHtml;
+        return;
+      }
+      const cur = (el.textContent || "").trim();
+      if (!el.dataset.bvEnText) {
+        if (TR_EXACT[cur]) el.dataset.bvEnText = cur;
+      }
+      const enText = el.dataset.bvEnText;
+      if (!enText) return;
+      el.textContent = lang === "tr" ? (TR_EXACT[enText] || enText) : enText;
+    });
+
+    document.querySelectorAll("input[placeholder]").forEach((inp) => {
+      if (!inp.dataset.bvEnPh && TR_PLACEHOLDERS[inp.placeholder]) {
+        inp.dataset.bvEnPh = inp.placeholder;
+      }
+      if (inp.dataset.bvEnPh) {
+        inp.placeholder = lang === "tr" ? TR_PLACEHOLDERS[inp.dataset.bvEnPh] : inp.dataset.bvEnPh;
+      }
+    });
+
+    document.querySelectorAll("[data-bv-lang-btn]").forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.bvLangBtn === lang);
+    });
+  }
+
+  function setLang(lang) {
+    const clean = lang === "tr" ? "tr" : "en";
+    try {
+      localStorage.setItem(LANG_STORAGE_KEY, clean);
+    } catch {
+      // ignore
+    }
+    applyLanguageToDom(clean);
+  }
+
+  function renderLanguageSwitcher() {
+    const footer = document.querySelector(".site-footer");
+    if (!footer || document.getElementById("bv-lang-bar")) return;
+    const cur = getLang();
+    const wrap = document.createElement("div");
+    wrap.id = "bv-lang-bar";
+    wrap.className = "bv-lang-bar";
+    wrap.innerHTML = `
+      <span class="bv-lang-lbl">🌐</span>
+      <button type="button" id="bv-lang-en" class="bv-lang-btn ${cur === "en" ? "active" : ""}" data-bv-lang-btn="en">EN</button>
+      <button type="button" id="bv-lang-tr" class="bv-lang-btn ${cur === "tr" ? "active" : ""}" data-bv-lang-btn="tr">TR</button>
+    `;
+    footer.appendChild(wrap);
+    wrap.querySelectorAll("[data-bv-lang-btn]").forEach((btn) => {
+      btn.addEventListener("click", () => setLang(btn.dataset.bvLangBtn));
+    });
+    if (cur === "tr") applyLanguageToDom("tr");
+  }
+
   function esc(str) {
     return String(str ?? "")
       .replace(/&/g, "&amp;")
@@ -1834,6 +2169,9 @@ window.BV = (() => {
     getBrawlerLaneRole,
     getRankedDivisionStyle,
     renderRankedBadgeHtml,
+    openMapStrategyModal,
+    getLang,
+    setLang,
     formatMode,
     esc,
   };

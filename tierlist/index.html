@@ -31,7 +31,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/styles.css?v=56" />
+  <link rel="stylesheet" href="/styles.css?v=58" />
 </head>
 <body>
   <div class="app-shell">
@@ -89,7 +89,11 @@
       <button type="button" class="filter-pill" data-tlane="mid">🎯 Mid / Carrier</button>
       <button type="button" class="filter-pill" data-tlane="lane">⚔ Side Lane</button>
       <button type="button" class="filter-pill" data-tlane="flex">🔄 Flex (Mid / Lane)</button>
+      <button type="button" id="tier-map-strategy-btn" class="btn btn-gold btn-sm hidden" style="margin-left:auto;">🗺 Map Strategy Card</button>
     </div>
+
+    <!-- Rising / Falling Meta Movers -->
+    <section id="tier-movers-panel" class="panel tier-movers-panel hidden"></section>
 
     <!-- S / A / B / C / D Tiers Container -->
     <section id="tier-rows" class="tier-rows">
@@ -113,7 +117,7 @@
   </div>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="/shared.js?v=48"></script>
-  <script src="/tierlist.js?v=27"></script>
+  <script src="/shared.js?v=49"></script>
+  <script src="/tierlist.js?v=28"></script>
 </body>
 </html>

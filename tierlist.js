@@ -9,6 +9,8 @@ const TIER_STATE = {
   map: "",
   search: "",
   laneFilter: "all",
+  lv11Only: false,
+  playerProfile: null,
   tierData: null,
   playerLv11Set: new Set(),
 };
@@ -48,15 +50,15 @@ function openBrawlerModal(b) {
   const isLv11 = TIER_STATE.playerLv11Set.has(b.name.toUpperCase());
 
   const mapsHtml = (b.best_maps || [])
-    .map((m) => `<span class="mini-map-chip">${BV.esc(m.map)} (${m.win_rate}% WR)</span>`)
+    .map((m) => `<button type="button" class="mini-map-chip mini-map-btn" data-modal-map="${BV.esc(m.map)}" title="Filter Tier List to ${BV.esc(m.map)}">${BV.esc(m.map)} (${m.win_rate}% WR)</button>`)
     .join("") || `<span class="muted-tag">Gathering map data...</span>`;
 
   const synHtml = (b.top_synergies || [])
-    .map((s) => `<span class="stat-chip">${BV.esc(s)}</span>`)
+    .map((s) => `<button type="button" class="stat-chip tr-mode-drill-chip" data-modal-brawler="${BV.esc(s)}" title="Inspect ${BV.esc(s)}">${BV.esc(s)} →</button>`)
     .join("") || `<span class="muted-tag">--</span>`;
 
   const cntHtml = (b.top_counters || [])
-    .map((c) => `<span class="stat-chip chip-pick">${BV.esc(c)}</span>`)
+    .map((c) => `<button type="button" class="stat-chip chip-pick tr-mode-drill-chip" data-modal-brawler="${BV.esc(c)}" title="Inspect ${BV.esc(c)}">${BV.esc(c)} →</button>`)
     .join("") || `<span class="muted-tag">--</span>`;
 
   const spPct = build.star_power_pct ? ` (${build.star_power_pct}%)` : "";
@@ -111,7 +113,54 @@ function openBrawlerModal(b) {
 
     <a href="/counters/?brawler=${encodeURIComponent(b.name)}" class="btn btn-gold btn-sm" style="text-align:center;text-decoration:none;">⚔ Open Counter Picker for ${BV.esc(b.name)} →</a>
   `;
+
+  content.querySelectorAll("[data-modal-map]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const mp = btn.dataset.modalMap;
+      modal.classList.add("hidden");
+      const matchedMode = Object.keys(TIER_STATE.mapsByMode).find((m) =>
+        (TIER_STATE.mapsByMode[m] || []).includes(mp)
+      );
+      if (matchedMode) {
+        TIER_STATE.mode = matchedMode;
+        const mSel = document.getElementById("tier-mode-select");
+        if (mSel) mSel.value = matchedMode;
+        populateTierMaps();
+      }
+      TIER_STATE.map = mp;
+      const mapSel = document.getElementById("tier-map-select");
+      if (mapSel) mapSel.value = mp;
+      syncMapStrategyBtn();
+      fetchTierList();
+    });
+  });
+
+  content.querySelectorAll("[data-modal-brawler]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const targetName = String(btn.dataset.modalBrawler || "").toUpperCase();
+      const found = findBrawlerInTierData(targetName);
+      if (found) openBrawlerModal(found);
+    });
+  });
+
   modal.classList.remove("hidden");
+}
+
+function findBrawlerInTierData(nameUpper) {
+  const tiers = TIER_STATE.tierData?.tiers || {};
+  for (const k of ["S", "A", "B", "C", "D"]) {
+    const hit = (tiers[k] || []).find((x) => String(x.name || "").toUpperCase() === nameUpper);
+    if (hit) return hit;
+  }
+  return null;
+}
+
+function syncMapStrategyBtn() {
+  const btn = document.getElementById("tier-map-strategy-btn");
+  if (!btn) return;
+  const hasMap = Boolean(TIER_STATE.map);
+  btn.classList.toggle("hidden", !hasMap);
+  if (hasMap) btn.textContent = `🗺 ${TIER_STATE.map} Strategy Card`;
 }
 
 function renderTierRows() {
@@ -128,6 +177,9 @@ function renderTierRows() {
       if (q && !b.name.includes(q)) return false;
       if (TIER_STATE.laneFilter !== "all" && typeof BV.getBrawlerLaneRole === "function") {
         if (BV.getBrawlerLaneRole(b.name).role !== TIER_STATE.laneFilter) return false;
+      }
+      if (TIER_STATE.lv11Only && TIER_STATE.playerLv11Set.size > 0) {
+        if (!TIER_STATE.playerLv11Set.has(String(b.name || "").toUpperCase())) return false;
       }
       return true;
     });
@@ -205,25 +257,93 @@ async function fetchTierList() {
   }
 }
 
+function renderTierLv11Bar() {
+  const bar = document.getElementById("tier-lv11-bar");
+  if (!bar) return;
+  const prof = TIER_STATE.playerProfile;
+  if (!prof) {
+    bar.classList.add("hidden");
+    bar.innerHTML = "";
+    return;
+  }
+  bar.classList.remove("hidden");
+  const iconUrl = BV.resolveProfileIconUrl(prof.icon_id);
+  bar.innerHTML = `
+    <div class="cp-lv11-bar-inner">
+      <div class="draft-player-pill">
+        <img src="${iconUrl}" alt="" class="draft-player-icon" onerror="this.onerror=null;this.style.display='none'" />
+        <span>★ <strong>${BV.esc(prof.name)}</strong> • <strong>${prof.power11_count} Level 11</strong> Ranked-ready brawlers</span>
+      </div>
+      <button type="button" id="tier-lv11-only-btn" class="btn btn-toggle btn-sm ${TIER_STATE.lv11Only ? "active" : ""}">
+        ${TIER_STATE.lv11Only ? "★ My Lv 11 Only: ON" : "★ My Lv 11 Only: OFF"}
+      </button>
+    </div>
+  `;
+  document.getElementById("tier-lv11-only-btn")?.addEventListener("click", () => {
+    TIER_STATE.lv11Only = !TIER_STATE.lv11Only;
+    renderTierLv11Bar();
+    renderTierRows();
+  });
+}
+
 function refreshTierPlayerLv11() {
   const savedTag = BV.getSavedTag();
-  const bar = document.getElementById("tier-lv11-bar");
   if (!savedTag) {
+    TIER_STATE.playerProfile = null;
     TIER_STATE.playerLv11Set = new Set();
-    if (bar) bar.classList.add("hidden");
+    TIER_STATE.lv11Only = false;
+    renderTierLv11Bar();
     renderTierRows();
     return;
   }
   BV.fetchPlayer(savedTag, false)
     .then((prof) => {
+      TIER_STATE.playerProfile = prof;
       TIER_STATE.playerLv11Set = new Set((prof.power11_brawlers || []).map((n) => n.toUpperCase()));
-      if (bar) {
-        bar.classList.remove("hidden");
-        bar.innerHTML = `★ Highlighting <strong>${BV.esc(prof.name)}</strong>'s <strong>${prof.power11_count} Level 11</strong> brawlers in gold`;
-      }
+      renderTierLv11Bar();
       renderTierRows();
     })
     .catch(() => {});
+}
+
+async function loadMetaMovers() {
+  const panel = document.getElementById("tier-movers-panel");
+  if (!panel) return;
+  try {
+    const data = await BV.apiFetch("/api/v1/meta/movers");
+    const rising = data?.rising || [];
+    const falling = data?.falling || [];
+    if (!rising.length && !falling.length) {
+      panel.classList.add("hidden");
+      return;
+    }
+    const chip = (m, isUp) => `
+      <button type="button" class="mover-chip ${isUp ? "mover-up" : "mover-down"}" data-mover-b="${BV.esc(m.name)}" title="${BV.esc(m.name)}: ${m.prev_wr}% → ${m.recent_wr}% WR (${m.recent_games} recent games)">
+        <img src="${BV.resolvePortraitUrl(m.portrait, m.id)}" alt="${BV.esc(m.name)}" loading="lazy" onerror="this.onerror=null;this.src='https://cdn.brawlify.com/brawlers/borderless/${m.id}.png'" />
+        <span class="mover-name">${BV.esc(m.name)}</span>
+        <strong class="mover-delta">${isUp ? "+" : ""}${m.wr_delta}%</strong>
+      </button>
+    `;
+    panel.classList.remove("hidden");
+    panel.innerHTML = `
+      <div class="movers-head">
+        <div class="verdict-eyebrow" style="margin:0;">📈 META MOVERS (LAST ${data.window_days || 7} DAYS VS PRIOR ${data.window_days || 7} DAYS)</div>
+        <span class="muted-tag" style="font-size:11px;">${(data.recent_matches || 0).toLocaleString()} recent pro matches</span>
+      </div>
+      <div class="movers-rows">
+        ${rising.length ? `<div class="movers-group"><span class="movers-lbl movers-lbl-up">🔥 RISING</span><div class="movers-chips">${rising.map((m) => chip(m, true)).join("")}</div></div>` : ""}
+        ${falling.length ? `<div class="movers-group"><span class="movers-lbl movers-lbl-down">🧊 FALLING</span><div class="movers-chips">${falling.map((m) => chip(m, false)).join("")}</div></div>` : ""}
+      </div>
+    `;
+    panel.querySelectorAll("[data-mover-b]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const found = findBrawlerInTierData(String(btn.dataset.moverB || "").toUpperCase());
+        if (found) openBrawlerModal(found);
+      });
+    });
+  } catch {
+    panel.classList.add("hidden");
+  }
 }
 
 document.addEventListener("DOMContentLoaded", async () => {
@@ -236,12 +356,18 @@ document.addEventListener("DOMContentLoaded", async () => {
   document.getElementById("tier-mode-select").addEventListener("change", (e) => {
     TIER_STATE.mode = e.target.value;
     populateTierMaps();
+    syncMapStrategyBtn();
     fetchTierList();
   });
 
   document.getElementById("tier-map-select").addEventListener("change", (e) => {
     TIER_STATE.map = e.target.value;
+    syncMapStrategyBtn();
     fetchTierList();
+  });
+
+  document.getElementById("tier-map-strategy-btn")?.addEventListener("click", () => {
+    if (TIER_STATE.map) BV.openMapStrategyModal?.(TIER_STATE.map, TIER_STATE.mode);
   });
 
   document.getElementById("tier-search").addEventListener("input", (e) => {
@@ -298,5 +424,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     // ignore metadata error, still load overall tierlist
   }
 
+  syncMapStrategyBtn();
   fetchTierList();
+  loadMetaMovers();
 });
