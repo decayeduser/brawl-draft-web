@@ -733,7 +733,7 @@ window.BV = (() => {
           <button type="button" id="bv-acct-view-profile" class="btn btn-gold btn-sm">👤 My Profile &amp; Badges</button>
           <button type="button" id="bv-acct-open-friends" class="btn btn-ghost btn-sm">👥 Friends &amp; Search</button>
           <a href="/lookup/" class="btn btn-ghost btn-sm">📊 My Stats</a>
-          ${!isPwaStandalone() ? `<button type="button" id="bv-acct-install-app" class="btn btn-ghost btn-sm" style="border-color:rgba(245,183,39,0.35);color:var(--gold);">📲 Get App</button>` : ""}
+          ${isPhoneDevice() && !isPwaStandalone() ? `<button type="button" id="bv-acct-install-app" class="btn btn-ghost btn-sm" style="border-color:rgba(245,183,39,0.35);color:var(--gold);">📲 Get App</button>` : ""}
         </div>
 
         <div id="bv-acct-usage" class="acct-hint" style="margin-top:10px;">Loading today's AI usage...</div>
@@ -1359,9 +1359,19 @@ window.BV = (() => {
     }
   }
 
+  function isPhoneDevice() {
+    const ua = navigator.userAgent || "";
+    const isPhoneUa = /iPhone|iPod|Android.*Mobile|Windows Phone|BlackBerry|Opera Mini|IEMobile/i.test(ua);
+    const isCompactTouch =
+      /Android/i.test(ua) &&
+      typeof window.matchMedia === "function" &&
+      window.matchMedia("(max-width: 768px) and (pointer: coarse)").matches;
+    return isPhoneUa || isCompactTouch;
+  }
+
   function isIosSafari() {
     const ua = navigator.userAgent || "";
-    const isIos = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+    const isIos = /iPhone|iPod/.test(ua);
     const isSafari = /Safari/.test(ua) && !/CriOS|FxiOS|EdgiOS/.test(ua);
     return isIos && isSafari;
   }
@@ -1438,9 +1448,9 @@ window.BV = (() => {
   }
 
   function syncPwaInstallTriggers() {
-    const standalone = isPwaStandalone();
+    const showInstall = isPhoneDevice() && !isPwaStandalone();
     document.querySelectorAll(".bv-install-trigger").forEach((btn) => {
-      btn.classList.toggle("hidden", standalone);
+      btn.classList.toggle("hidden", !showInstall);
       if (!btn.dataset.bvInstallBound) {
         btn.dataset.bvInstallBound = "1";
         btn.addEventListener("click", triggerPwaInstall);
@@ -1450,7 +1460,7 @@ window.BV = (() => {
     const footer = document.querySelector(".site-footer");
     if (!footer) return;
     let wrap = document.getElementById("bv-pwa-install-wrap");
-    if (standalone) {
+    if (!showInstall) {
       if (wrap) wrap.remove();
       return;
     }
