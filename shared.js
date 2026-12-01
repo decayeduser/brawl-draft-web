@@ -733,6 +733,7 @@ window.BV = (() => {
           <button type="button" id="bv-acct-view-profile" class="btn btn-gold btn-sm">👤 My Profile &amp; Badges</button>
           <button type="button" id="bv-acct-open-friends" class="btn btn-ghost btn-sm">👥 Friends &amp; Search</button>
           <a href="/lookup/" class="btn btn-ghost btn-sm">📊 My Stats</a>
+          ${!isPwaStandalone() ? `<button type="button" id="bv-acct-install-app" class="btn btn-ghost btn-sm" style="border-color:rgba(245,183,39,0.35);color:var(--gold);">📲 Get App</button>` : ""}
         </div>
 
         <div id="bv-acct-usage" class="acct-hint" style="margin-top:10px;">Loading today's AI usage...</div>
@@ -753,6 +754,10 @@ window.BV = (() => {
     document.getElementById("bv-acct-open-friends")?.addEventListener("click", () => {
       modal.classList.add("hidden");
       openFriendsModal("friends");
+    });
+    document.getElementById("bv-acct-install-app")?.addEventListener("click", () => {
+      modal.classList.add("hidden");
+      triggerPwaInstall();
     });
 
     // Profile Icon #TAG Verification flow
@@ -1361,37 +1366,58 @@ window.BV = (() => {
     return isIos && isSafari;
   }
 
-  function openIosInstallModal() {
-    let modal = document.getElementById("bv-pwa-ios-modal");
-    if (!modal) {
-      modal = document.createElement("div");
-      modal.id = "bv-pwa-ios-modal";
-      modal.className = "modal-backdrop";
-      modal.setAttribute("role", "dialog");
-      modal.setAttribute("aria-modal", "true");
-      modal.setAttribute("aria-label", "Install BrawlVault App");
-      modal.innerHTML = `
-        <div class="modal-card acct-modal-card dyn-fade" style="max-width:420px;text-align:left;">
-          <button type="button" id="bv-pwa-ios-close" class="modal-close" aria-label="Close">✕</button>
-          <div class="verdict-eyebrow" style="margin-bottom:4px;">📲 INSTALL BRAWLVAULT APP</div>
-          <h3 class="brawl-title" style="font-size:20px;margin:0 0 10px;">Add to Home Screen (iOS)</h3>
+  function openInstallGuideModal() {
+    let modal = document.getElementById("bv-pwa-install-modal");
+    if (modal) modal.remove();
+    modal = document.createElement("div");
+    modal.id = "bv-pwa-install-modal";
+    modal.className = "modal-backdrop";
+    modal.setAttribute("role", "dialog");
+    modal.setAttribute("aria-modal", "true");
+    modal.setAttribute("aria-label", "Install BrawlVault App");
+    const ios = isIosSafari();
+    const isAndroid = /Android/i.test(navigator.userAgent || "");
+    const bodyHtml = ios
+      ? `
+        <h3 class="brawl-title" style="font-size:20px;margin:0 0 10px;">Install on iPhone &amp; iPad</h3>
+        <ol style="margin:0 0 14px;padding-left:20px;color:var(--muted);line-height:1.65;font-size:14px;">
+          <li>Tap Safari's <strong style="color:var(--text);">Share</strong> button (square with arrow up) at the bottom of your screen.</li>
+          <li>Scroll down and tap <strong style="color:var(--text);">Add to Home Screen</strong>.</li>
+          <li>Tap <strong style="color:var(--gold);">Add</strong> — BrawlVault launches full-screen like a native app.</li>
+        </ol>
+      `
+      : isAndroid
+        ? `
+          <h3 class="brawl-title" style="font-size:20px;margin:0 0 10px;">Install on Android</h3>
           <ol style="margin:0 0 14px;padding-left:20px;color:var(--muted);line-height:1.65;font-size:14px;">
-            <li>Tap Safari's <strong style="color:var(--text);">Share</strong> button (square with arrow up) at the bottom of your screen.</li>
-            <li>Scroll down and tap <strong style="color:var(--text);">Add to Home Screen</strong>.</li>
-            <li>Tap <strong style="color:var(--gold);">Add</strong> — BrawlVault will launch full-screen like a native app.</li>
+            <li>Tap your browser's <strong style="color:var(--text);">⋮ Menu</strong> in the top-right corner (Chrome, Edge, or Brave).</li>
+            <li>Tap <strong style="color:var(--text);">Install app</strong> or <strong style="color:var(--text);">Add to Home screen</strong>.</li>
+            <li>Tap <strong style="color:var(--gold);">Install</strong> — includes quick-launch shortcuts for Drafting, Lookup, and Training.</li>
           </ol>
-          <button type="button" id="bv-pwa-ios-ok" class="btn btn-gold btn-sm" style="width:100%;">Got it</button>
-        </div>
-      `;
-      document.body.appendChild(modal);
-      const close = () => modal.classList.add("hidden");
-      modal.addEventListener("click", (e) => {
-        if (e.target === modal) close();
-      });
-      modal.querySelector("#bv-pwa-ios-close")?.addEventListener("click", close);
-      modal.querySelector("#bv-pwa-ios-ok")?.addEventListener("click", close);
-    }
-    modal.classList.remove("hidden");
+        `
+        : `
+          <h3 class="brawl-title" style="font-size:20px;margin:0 0 10px;">Install BrawlVault App</h3>
+          <div style="display:flex;flex-direction:column;gap:10px;margin-bottom:14px;font-size:13px;color:var(--muted);line-height:1.55;">
+            <div><strong style="color:var(--text);">💻 Desktop (Chrome / Edge):</strong> Click the <strong style="color:var(--gold);">Install</strong> icon (⊕) on the right side of the address bar.</div>
+            <div><strong style="color:var(--text);">🤖 Android:</strong> Open in Chrome → tap <strong style="color:var(--text);">⋮ Menu → Install app</strong>.</div>
+            <div><strong style="color:var(--text);">🍎 iPhone / iPad:</strong> Open in Safari → tap <strong style="color:var(--text);">Share → Add to Home Screen</strong>.</div>
+          </div>
+        `;
+    modal.innerHTML = `
+      <div class="modal-card acct-modal-card dyn-fade" style="max-width:440px;text-align:left;">
+        <button type="button" id="bv-pwa-install-close" class="modal-close" aria-label="Close">✕</button>
+        <div class="verdict-eyebrow" style="margin-bottom:4px;">📲 BRAWLVAULT MOBILE &amp; DESKTOP APP</div>
+        ${bodyHtml}
+        <button type="button" id="bv-pwa-install-ok" class="btn btn-gold btn-sm" style="width:100%;">Got it</button>
+      </div>
+    `;
+    document.body.appendChild(modal);
+    const close = () => modal.classList.add("hidden");
+    modal.addEventListener("click", (e) => {
+      if (e.target === modal) close();
+    });
+    modal.querySelector("#bv-pwa-install-close")?.addEventListener("click", close);
+    modal.querySelector("#bv-pwa-install-ok")?.addEventListener("click", close);
   }
 
   async function triggerPwaInstall() {
@@ -1401,24 +1427,30 @@ window.BV = (() => {
         const choice = await deferredInstallPrompt.userChoice;
         if (choice && choice.outcome === "accepted") {
           deferredInstallPrompt = null;
-          renderPwaFooterButton();
+          syncPwaInstallTriggers();
         }
       } catch {
-        // ignore prompt errors
+        openInstallGuideModal();
       }
       return;
     }
-    if (isIosSafari()) {
-      openIosInstallModal();
-    }
+    openInstallGuideModal();
   }
 
-  function renderPwaFooterButton() {
+  function syncPwaInstallTriggers() {
+    const standalone = isPwaStandalone();
+    document.querySelectorAll(".bv-install-trigger").forEach((btn) => {
+      btn.classList.toggle("hidden", standalone);
+      if (!btn.dataset.bvInstallBound) {
+        btn.dataset.bvInstallBound = "1";
+        btn.addEventListener("click", triggerPwaInstall);
+      }
+    });
+
     const footer = document.querySelector(".site-footer");
     if (!footer) return;
     let wrap = document.getElementById("bv-pwa-install-wrap");
-    const canInstall = !isPwaStandalone() && (Boolean(deferredInstallPrompt) || isIosSafari());
-    if (!canInstall) {
+    if (standalone) {
       if (wrap) wrap.remove();
       return;
     }
@@ -1445,15 +1477,15 @@ window.BV = (() => {
     window.addEventListener("beforeinstallprompt", (e) => {
       e.preventDefault();
       deferredInstallPrompt = e;
-      renderPwaFooterButton();
+      syncPwaInstallTriggers();
     });
 
     window.addEventListener("appinstalled", () => {
       deferredInstallPrompt = null;
-      renderPwaFooterButton();
+      syncPwaInstallTriggers();
     });
 
-    renderPwaFooterButton();
+    syncPwaInstallTriggers();
   }
 
   if (document.readyState === "loading") {
