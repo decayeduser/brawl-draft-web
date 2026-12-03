@@ -6128,6 +6128,11 @@ html, body {
   border-color: rgba(46, 229, 157, 0.48);
   color: #4ade80;
 }
+.bv-badge-cyan {
+  background: rgba(41, 199, 255, 0.18);
+  border-color: rgba(41, 199, 255, 0.5);
+  color: #5eead4;
+}
 .bv-verify-box {
   padding: 10px 12px;
   border-radius: 12px;

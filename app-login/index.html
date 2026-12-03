@@ -1,0 +1,509 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#09090b" />
+  <title>BrawlVault Live • Sign In &amp; Tester Access</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #080b14;
+      --card: rgba(16, 22, 40, 0.94);
+      --border: rgba(255, 255, 255, 0.11);
+      --text: #f3f6ff;
+      --muted: #93a3c7;
+      --gold: #ffc933;
+      --cyan: #29c7ff;
+      --green: #2be69b;
+      --red: #ff5c7a;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      min-height: 100vh;
+      font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+      color: var(--text);
+      background:
+        radial-gradient(circle at 15% 15%, rgba(41, 199, 255, 0.16), transparent 44%),
+        radial-gradient(circle at 85% 85%, rgba(255, 201, 51, 0.14), transparent 44%),
+        var(--bg);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px 16px;
+    }
+    .card {
+      width: min(440px, 100%);
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 22px;
+      padding: 26px 22px;
+      box-shadow: 0 24px 64px rgba(0, 0, 0, 0.58);
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .brand-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .brand-logo {
+      width: 46px;
+      height: 46px;
+      border-radius: 13px;
+      background: linear-gradient(135deg, #ffe066, #ff922b);
+      color: #161002;
+      font-family: "Lilita One", sans-serif;
+      font-size: 26px;
+      display: grid;
+      place-items: center;
+      box-shadow: 0 8px 22px rgba(255, 196, 36, 0.3);
+      flex-shrink: 0;
+    }
+    .brand-title {
+      font-family: "Lilita One", sans-serif;
+      font-size: 24px;
+      letter-spacing: 0.4px;
+      line-height: 1.05;
+    }
+    .brand-sub {
+      font-size: 12.5px;
+      color: var(--muted);
+      font-weight: 600;
+      margin-top: 2px;
+    }
+    .pill-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 11px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      font-weight: 800;
+      border: 1px solid var(--border);
+      background: rgba(255, 255, 255, 0.05);
+      color: var(--muted);
+    }
+    .pill.tester {
+      background: rgba(41, 199, 255, 0.16);
+      border-color: rgba(41, 199, 255, 0.45);
+      color: var(--cyan);
+    }
+    .pill.ok {
+      background: rgba(43, 230, 155, 0.14);
+      border-color: rgba(43, 230, 155, 0.42);
+      color: var(--green);
+    }
+    .pill.admin {
+      background: rgba(255, 92, 122, 0.16);
+      border-color: rgba(255, 92, 122, 0.45);
+      color: var(--red);
+    }
+    .info-box {
+      padding: 14px;
+      border-radius: 14px;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid var(--border);
+      font-size: 13px;
+      line-height: 1.5;
+      color: var(--muted);
+    }
+    .info-box strong { color: var(--text); }
+    .user-box {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 13px;
+      border-radius: 14px;
+      background: rgba(41, 199, 255, 0.08);
+      border: 1px solid rgba(41, 199, 255, 0.28);
+    }
+    .user-avatar {
+      width: 44px;
+      height: 44px;
+      border-radius: 50%;
+      object-fit: cover;
+      background: #141c33;
+      border: 2px solid var(--cyan);
+      flex-shrink: 0;
+    }
+    .user-name {
+      font-size: 15px;
+      font-weight: 800;
+      color: var(--text);
+    }
+    .user-email {
+      font-size: 12px;
+      color: var(--muted);
+      word-break: break-all;
+    }
+    .btn {
+      width: 100%;
+      padding: 14px 16px;
+      border-radius: 14px;
+      border: none;
+      font-family: inherit;
+      font-size: 14.5px;
+      font-weight: 800;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 9px;
+      text-decoration: none;
+      transition: transform 0.1s, opacity 0.15s;
+    }
+    .btn:active { transform: scale(0.98); }
+    .btn:disabled { opacity: 0.6; cursor: not-allowed; }
+    .btn-google {
+      background: #ffffff;
+      color: #111827;
+      box-shadow: 0 8px 22px rgba(255, 255, 255, 0.12);
+    }
+    .btn-primary {
+      background: linear-gradient(135deg, #ffd84d, #f59f00);
+      color: #191000;
+      box-shadow: 0 8px 22px rgba(255, 201, 51, 0.28);
+    }
+    .btn-download {
+      background: linear-gradient(135deg, #2be69b, #14b885);
+      color: #052217;
+      box-shadow: 0 8px 22px rgba(43, 230, 155, 0.22);
+    }
+    .btn-ghost {
+      background: rgba(255, 255, 255, 0.06);
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+    .status-line {
+      font-size: 12.5px;
+      font-weight: 700;
+      text-align: center;
+      color: var(--cyan);
+      min-height: 18px;
+    }
+    .status-line.err { color: var(--red); }
+    .status-line.ok { color: var(--green); }
+    .hidden { display: none !important; }
+    .foot {
+      text-align: center;
+      font-size: 11.5px;
+      color: var(--muted);
+      padding-top: 6px;
+      border-top: 1px solid var(--border);
+    }
+    .foot a { color: var(--gold); text-decoration: none; font-weight: 700; }
+  </style>
+</head>
+<body>
+  <main class="card">
+    <div class="brand-row">
+      <div class="brand-logo">★</div>
+      <div>
+        <div class="brand-title">BrawlVault Live</div>
+        <div class="brand-sub">Pi 5 Server-Only Ranked Draft AI • Android</div>
+      </div>
+    </div>
+
+    <div class="pill-row">
+      <span class="pill tester">🧪 TESTER ACCESS</span>
+      <span class="pill ok">🔒 100% Pi 5 Detection</span>
+    </div>
+
+    <!-- STATE 1: LOADING -->
+    <section id="view-loading" class="info-box">
+      <strong>Checking your BrawlVault account...</strong><br />
+      Verifying session with the Raspberry Pi 5 server.
+    </section>
+
+    <!-- STATE 2: SIGN IN REQUIRED -->
+    <section id="view-signin" class="hidden" style="display:flex;flex-direction:column;gap:14px;">
+      <div class="info-box">
+        <strong>Sign in to unlock BrawlVault Live</strong><br />
+        Signing in with your BrawlVault Google account verifies your access on our Raspberry Pi 5 server, grants you the <strong>🧪 Tester</strong> badge, and unlocks the APK download &amp; live draft assistant.
+      </div>
+      <button id="btn-google-signin" type="button" class="btn btn-google">
+        <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true">
+          <path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.9 1.2 8 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.2-.1-2.4-.4-3.5z"/>
+          <path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.9 1.2 8 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/>
+          <path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/>
+          <path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.3-2.2 4.2-4.1 5.6l6.2 5.2C41 35.5 44 30.3 44 24c0-1.2-.1-2.4-.4-3.5z"/>
+        </svg>
+        Continue with Google
+      </button>
+    </section>
+
+    <!-- STATE 3: APPROVED TESTER -->
+    <section id="view-approved" class="hidden" style="display:flex;flex-direction:column;gap:12px;">
+      <div class="user-box">
+        <img id="user-avatar" class="user-avatar" src="/favicon.svg" alt="Avatar" />
+        <div style="min-width:0;flex:1;">
+          <div id="user-name" class="user-name">Player</div>
+          <div id="user-email" class="user-email">...</div>
+          <div id="user-badges" class="pill-row" style="margin-top:6px;"></div>
+        </div>
+      </div>
+
+      <button id="btn-open-app" type="button" class="btn btn-primary">
+        🚀 Open BrawlVault Live App
+      </button>
+
+      <button id="btn-download-apk" type="button" class="btn btn-download">
+        ⬇ Download BrawlVault Live APK
+      </button>
+      <div id="apk-meta" style="text-align:center;font-size:11.5px;color:var(--muted);font-weight:600;">
+        Checking latest release...
+      </div>
+
+      <button id="btn-signout" type="button" class="btn btn-ghost">
+        Sign Out / Switch Account
+      </button>
+    </section>
+
+    <!-- STATE 4: ACCESS DENIED (ENROLLMENT CLOSED OR REVOKED) -->
+    <section id="view-denied" class="hidden" style="display:flex;flex-direction:column;gap:12px;">
+      <div class="info-box" style="border-color:rgba(255,92,122,0.45);background:rgba(255,92,122,0.08);">
+        <strong style="color:var(--red);">🔒 Tester Access Required</strong><br />
+        <span id="denied-reason">BrawlVault Live Beta Tester signups are currently closed.</span>
+      </div>
+      <button id="btn-denied-signout" type="button" class="btn btn-ghost">
+        Switch Google Account
+      </button>
+    </section>
+
+    <div id="status-line" class="status-line"></div>
+
+    <div class="foot">
+      Powered by <a href="https://brawlvault.online/">brawlvault.online</a> • Screen-read only (zero game mods)
+    </div>
+  </main>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script>
+    (() => {
+      const API_BASE = "https://dull-1.tailed6f04.ts.net";
+      const API_KEY = "JmRP^Q!(uJ@,3Vmv]#~%EJSw--FzpC";
+      const SUPABASE_URL = "https://fbyawujjntnqeiebekbd.supabase.co";
+      const SUPABASE_ANON_KEY = "sb_publishable_A3dcfemnDJuiRcndoKerTA_s185fVRY";
+
+      const params = new URLSearchParams(window.location.search);
+      if (params.get("source") === "app") {
+        try { sessionStorage.setItem("bv_app_login_source", "app"); } catch {}
+      }
+      const fromApp = (() => {
+        try { return params.get("source") === "app" || sessionStorage.getItem("bv_app_login_source") === "app"; }
+        catch { return params.get("source") === "app"; }
+      })();
+
+      const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+      const elLoading = document.getElementById("view-loading");
+      const elSignin = document.getElementById("view-signin");
+      const elApproved = document.getElementById("view-approved");
+      const elDenied = document.getElementById("view-denied");
+      const elStatus = document.getElementById("status-line");
+
+      let activeSession = null;
+      let deepLinkUrl = "";
+
+      function setView(name) {
+        elLoading.classList.toggle("hidden", name !== "loading");
+        elSignin.classList.toggle("hidden", name !== "signin");
+        elApproved.classList.toggle("hidden", name !== "approved");
+        elDenied.classList.toggle("hidden", name !== "denied");
+      }
+
+      function setStatus(msg, cls = "") {
+        elStatus.textContent = msg || "";
+        elStatus.className = "status-line" + (cls ? ` ${cls}` : "");
+      }
+
+      async function loadApkMeta() {
+        const metaEl = document.getElementById("apk-meta");
+        try {
+          const resp = await fetch(`${API_BASE}/api/v1/app/version`, {
+            headers: { "X-API-Key": API_KEY },
+            cache: "no-store",
+          });
+          if (!resp.ok) throw new Error("unavailable");
+          const v = await resp.json();
+          if (v.available) {
+            const mb = (Number(v.size_bytes || 0) / (1024 * 1024)).toFixed(1);
+            metaEl.textContent = `Latest: v${v.version_name} • ${mb} MB • Signed Tester Build`;
+          } else {
+            metaEl.textContent = "No APK uploaded yet on Pi 5.";
+          }
+        } catch {
+          metaEl.textContent = "Pi 5 release server reachable on download.";
+        }
+      }
+
+      async function verifyWithPi(session) {
+        activeSession = session;
+        setView("loading");
+        setStatus("Verifying your BrawlVault Tester access on Pi 5...");
+
+        try {
+          const resp = await fetch(`${API_BASE}/api/v1/app/auth/verify`, {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "X-API-Key": API_KEY,
+              "X-Supabase-Token": session.access_token,
+            },
+            body: "{}",
+          });
+
+          const data = await resp.json().catch(() => ({}));
+          if (!resp.ok || !data.allowed) {
+            setView("denied");
+            document.getElementById("denied-reason").textContent =
+              data.detail || "Your account does not have BrawlVault Live Tester access.";
+            setStatus("Access blocked by Pi 5 server.", "err");
+            return;
+          }
+
+          document.getElementById("user-name").textContent = data.display_name || "Player";
+          document.getElementById("user-email").textContent = data.email || "";
+          const av = document.getElementById("user-avatar");
+          if (data.avatar_url) av.src = data.avatar_url;
+
+          const badgesEl = document.getElementById("user-badges");
+          badgesEl.innerHTML = "";
+          const testerBadge = document.createElement("span");
+          testerBadge.className = "pill tester";
+          testerBadge.textContent = `🧪 ${(data.badge || "tester").toUpperCase()}`;
+          badgesEl.appendChild(testerBadge);
+
+          if (data.is_admin) {
+            const admBadge = document.createElement("span");
+            admBadge.className = "pill admin";
+            admBadge.textContent = "🛡 ADMIN";
+            badgesEl.appendChild(admBadge);
+          }
+
+          const hash = new URLSearchParams({
+            access_token: session.access_token,
+            refresh_token: session.refresh_token || "",
+            display_name: data.display_name || "Player",
+            badge: data.badge || "tester",
+          });
+          deepLinkUrl = `brawlvault://auth#${hash.toString()}`;
+
+          setView("approved");
+          setStatus(
+            data.status === "enrolled"
+              ? "Welcome! You earned the 🧪 TESTER badge & app access."
+              : "Verified! Ready to open BrawlVault Live or download the APK.",
+            "ok"
+          );
+          loadApkMeta();
+
+          if (fromApp) {
+            try { sessionStorage.removeItem("bv_app_login_source"); } catch {}
+            setTimeout(() => {
+              window.location.href = deepLinkUrl;
+            }, 650);
+          }
+        } catch (err) {
+          setView("signin");
+          setStatus("Could not reach Pi 5 server. Please try again.", "err");
+        }
+      }
+
+      document.getElementById("btn-google-signin").addEventListener("click", async () => {
+        setStatus("Opening Google Sign-In...");
+        const redirectTo = `${window.location.origin}/app-login/`;
+        const { error } = await sb.auth.signInWithOAuth({
+          provider: "google",
+          options: { redirectTo },
+        });
+        if (error) {
+          setStatus(`Sign-in error: ${error.message}`, "err");
+        }
+      });
+
+      document.getElementById("btn-open-app").addEventListener("click", () => {
+        if (!deepLinkUrl) return;
+        setStatus("Opening BrawlVault Live Android app...", "ok");
+        window.location.href = deepLinkUrl;
+      });
+
+      document.getElementById("btn-download-apk").addEventListener("click", async () => {
+        if (!activeSession || !activeSession.access_token) {
+          setStatus("Please sign in first.", "err");
+          return;
+        }
+        const btn = document.getElementById("btn-download-apk");
+        btn.disabled = true;
+        setStatus("Downloading verified Tester APK from Pi 5...");
+        try {
+          const resp = await fetch(`${API_BASE}/api/v1/app/download`, {
+            headers: {
+              "X-API-Key": API_KEY,
+              "X-Supabase-Token": activeSession.access_token,
+            },
+          });
+          if (!resp.ok) {
+            const errJson = await resp.json().catch(() => ({}));
+            throw new Error(errJson.detail || `HTTP ${resp.status}`);
+          }
+          const blob = await resp.blob();
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement("a");
+          a.href = url;
+          a.download = "BrawlVaultLive.apk";
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          setTimeout(() => URL.revokeObjectURL(url), 15000);
+          setStatus("APK downloaded! Tap BrawlVaultLive.apk to install & run.", "ok");
+        } catch (err) {
+          setStatus(`Download blocked: ${err.message}`, "err");
+        } finally {
+          btn.disabled = false;
+        }
+      });
+
+      async function doSignOut() {
+        await sb.auth.signOut();
+        activeSession = null;
+        deepLinkUrl = "";
+        setView("signin");
+        setStatus("Signed out.");
+      }
+
+      document.getElementById("btn-signout").addEventListener("click", doSignOut);
+      document.getElementById("btn-denied-signout").addEventListener("click", doSignOut);
+
+      async function boot() {
+        const { data } = await sb.auth.getSession();
+        if (data && data.session) {
+          await verifyWithPi(data.session);
+        } else {
+          setView("signin");
+          setStatus("");
+        }
+        sb.auth.onAuthStateChange(async (event, session) => {
+          if ((event === "SIGNED_IN" || event === "TOKEN_REFRESHED") && session) {
+            if (!activeSession || activeSession.access_token !== session.access_token) {
+              await verifyWithPi(session);
+            }
+          }
+        });
+      }
+
+      boot();
+    })();
+  </script>
+</body>
+</html>
