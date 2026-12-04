@@ -9,6 +9,7 @@ function getTrainingStatsStorageKey() {
 
 const TR_STATE = {
   drill: "ai-coach",
+  quizKind: "pick", // "pick" | "ban" | "build" | "lastpick"
   mode: "all",
   phase: "all",
   question: null,
@@ -213,9 +214,16 @@ async function loadNextDraftQuestion() {
   try {
     const params = new URLSearchParams();
     if (TR_STATE.mode && TR_STATE.mode !== "all") params.set("mode", TR_STATE.mode);
-    if (TR_STATE.phase && TR_STATE.phase !== "all") params.set("phase", TR_STATE.phase);
-    const qs = params.toString() ? `?${params.toString()}` : "";
-    const q = await BV.apiFetch(`/api/v1/training/draft-quiz${qs}`);
+    let q;
+    if (TR_STATE.quizKind === "ban" || TR_STATE.quizKind === "build") {
+      params.set("kind", TR_STATE.quizKind);
+      q = await BV.apiFetch(`/api/v1/training/drill?${params.toString()}`);
+    } else {
+      const ph = TR_STATE.quizKind === "lastpick" ? "last" : TR_STATE.phase;
+      if (ph && ph !== "all") params.set("phase", ph);
+      const qs = params.toString() ? `?${params.toString()}` : "";
+      q = await BV.apiFetch(`/api/v1/training/draft-quiz${qs}`);
+    }
     if (mySeq !== quizLoadSeq) return;
     TR_STATE.question = q;
   } catch (err) {
@@ -229,12 +237,13 @@ async function loadNextDraftQuestion() {
   }
 }
 
-function handleQuizAnswer(brawlerName) {
+function handleQuizAnswer(selectedKey) {
   if (TR_STATE.answered || !TR_STATE.question) return;
   TR_STATE.answered = true;
-  TR_STATE.selectedName = brawlerName;
+  TR_STATE.selectedName = selectedKey;
 
-  const isRight = brawlerName === TR_STATE.question.correct_brawler;
+  const expectedKey = TR_STATE.question.correct_key || TR_STATE.question.correct_brawler;
+  const isRight = selectedKey === expectedKey;
   TR_STATE.stats.total += 1;
   if (isRight) {
     TR_STATE.stats.correct += 1;
@@ -251,11 +260,11 @@ function handleQuizAnswer(brawlerName) {
   BV.apiFetch("/api/v1/training/attempt", {
     method: "POST",
     body: JSON.stringify({
-      drill: TR_STATE.drill,
-      map: TR_STATE.question.map,
-      mode: TR_STATE.question.mode,
-      picked_brawler: brawlerName,
-      correct_brawler: TR_STATE.question.correct_brawler,
+      drill: TR_STATE.quizKind === "pick" ? TR_STATE.drill : `drill-${TR_STATE.quizKind}`,
+      map: TR_STATE.question.map || "Ranked",
+      mode: TR_STATE.question.mode || "gemGrab",
+      picked_brawler: String(selectedKey || "").slice(0, 40),
+      correct_brawler: String(expectedKey || "").slice(0, 40),
       is_correct: isRight,
     }),
   })
@@ -508,6 +517,15 @@ function renderTrainingWorkspace() {
     return;
   }
 
+  const drillKindPills = [
+    { id: "pick", label: "🎯 Pick Quiz (#1–#6)" },
+    { id: "ban", label: "🚫 Ban Drill" },
+    { id: "build", label: "⚙ Build Drill (SP/Gadget/Gears)" },
+    { id: "lastpick", label: "⚔ 6th-Pick Counter Drill" },
+  ]
+    .map((d) => `<button type="button" class="filter-pill ${TR_STATE.quizKind === d.id ? "active" : ""}" data-qkind="${d.id}">${d.label}</button>`)
+    .join("");
+
   const weakestMode = getWeakestModeEntry();
   const weakBtnHtml = weakestMode
     ? `<button type="button" class="filter-pill tr-weak-btn ${TR_STATE.mode === weakestMode.mode ? "active" : ""}" id="quiz-drill-weak-btn" data-weak-mode="${BV.esc(weakestMode.mode)}" title="Target your lowest-accuracy Ranked mode">🔥 Drill Weakest: ${BV.esc(BV.formatMode(weakestMode.mode))} (${weakestMode.accuracy}%)</button>`
@@ -524,9 +542,10 @@ function renderTrainingWorkspace() {
 
   if (TR_STATE.loading) {
     ws.innerHTML = `
-      <div class="ai-coach-prompts">${phasePills}</div>
-      <div class="ai-coach-prompts">${modePills}</div>
-      <div class="empty-card">Finding a verified pro Ranked match (filtering out troll picks)...</div>
+      <div class="ai-coach-prompts">${drillKindPills}</div>
+      ${TR_STATE.quizKind === "pick" ? `<div class="ai-coach-prompts">${phasePills}</div>` : ""}
+      ${TR_STATE.quizKind !== "build" ? `<div class="ai-coach-prompts">${modePills}</div>` : ""}
+      <div class="empty-card">Generating live Ranked training drill...</div>
     `;
     bindModePills();
     return;
@@ -535,15 +554,94 @@ function renderTrainingWorkspace() {
   const q = TR_STATE.question;
   if (!q || q.error) {
     ws.innerHTML = `
-      <div class="ai-coach-prompts">${phasePills}</div>
-      <div class="ai-coach-prompts">${modePills}</div>
+      <div class="ai-coach-prompts">${drillKindPills}</div>
       <div class="empty-card error-card">
-        ${BV.esc(q?.error || "Could not load draft question.")}
+        ${BV.esc(q?.error || "Could not load training drill.")}
         <div style="margin-top:10px;"><button type="button" id="quiz-retry-btn" class="btn btn-gold btn-sm">Try Again</button></div>
       </div>
     `;
     bindModePills();
     document.getElementById("quiz-retry-btn")?.addEventListener("click", loadNextDraftQuestion);
+    return;
+  }
+
+  // Dedicated clean renderer for Ban Drill & Contextual Build Drill!
+  if (q.drill_kind === "ban" || q.drill_kind === "build") {
+    const isRight = TR_STATE.answered && TR_STATE.selectedName === q.correct_key;
+    const isBuild = q.drill_kind === "build";
+    const optsHtml = (q.options || [])
+      .map((opt) => {
+        const key = isBuild ? opt.label : opt.brawler;
+        const isCorrectOpt = key === q.correct_key;
+        let cls = "";
+        if (TR_STATE.answered) {
+          if (isCorrectOpt) cls = "quiz-opt-correct";
+          else if (key === TR_STATE.selectedName) cls = "quiz-opt-wrong";
+          else cls = "quiz-opt-dim";
+        }
+        if (isBuild) {
+          return `
+            <button type="button" class="quiz-option-card build-drill-opt ${cls}" data-opt="${BV.esc(key)}" ${TR_STATE.answered ? "disabled" : ""}>
+              <div class="quiz-opt-info" style="width:100%;">
+                <strong class="quiz-opt-name" style="font-size:12.5px;line-height:1.4;">${BV.esc(opt.label)}</strong>
+              </div>
+              ${TR_STATE.answered && isCorrectOpt ? `<span class="quiz-badge-ok">✓ META BUILD</span>` : ""}
+              ${TR_STATE.answered && !isCorrectOpt && key === TR_STATE.selectedName ? `<span class="quiz-badge-no">✕ PICKED</span>` : ""}
+            </button>
+          `;
+        }
+        return `
+          <button type="button" class="quiz-option-card ${cls}" data-opt="${BV.esc(key)}" ${TR_STATE.answered ? "disabled" : ""}>
+            <img src="${BV.resolvePortraitUrl(opt.portrait, opt.brawler_id)}" alt="${BV.esc(opt.brawler)}" loading="lazy" />
+            <div class="quiz-opt-info">
+              <strong class="quiz-opt-name">${BV.esc(opt.brawler)}</strong>
+              <span class="quiz-opt-cls">${TR_STATE.answered ? BV.esc(opt.subtitle || "") : "Tap to Ban"}</span>
+            </div>
+            ${TR_STATE.answered && isCorrectOpt ? `<span class="quiz-badge-ok">✓ #1 BAN</span>` : ""}
+            ${TR_STATE.answered && !isCorrectOpt && key === TR_STATE.selectedName ? `<span class="quiz-badge-no">✕ YOUR BAN</span>` : ""}
+          </button>
+        `;
+      })
+      .join("");
+
+    const enemiesRow = isBuild && (q.enemy_picks || []).length
+      ? `<div class="dg-team" style="margin:10px 0 6px;"><span class="muted-tag" style="font-size:11.5px;align-self:center;margin-right:4px;">Enemies:</span>${q.enemy_picks.map((e) => `<span class="dg-brawler"><img src="${BV.esc(e.portrait || "")}" alt="" /><span>${BV.esc(e.name)}</span></span>`).join("")}</div>`
+      : "";
+
+    ws.innerHTML = `
+      <div class="ai-coach-prompts">${drillKindPills}</div>
+      ${!isBuild ? `<div class="ai-coach-prompts">${modePills}</div>` : ""}
+      <section class="panel quiz-arena dyn-fade">
+        <div class="coaching-header" style="margin-bottom:10px;">
+          <div style="display:flex;align-items:center;gap:12px;">
+            ${isBuild && q.portrait ? `<img src="${BV.esc(q.portrait)}" alt="${BV.esc(q.brawler)}" style="width:48px;height:48px;border-radius:12px;border:2px solid var(--gold);" />` : ""}
+            <div>
+              <div class="verdict-eyebrow">${isBuild ? "⚙ CONTEXTUAL BUILD DRILL" : "🚫 PRIORITY BAN DRILL"} • ${BV.esc(BV.formatMode(q.mode).toUpperCase())}</div>
+              <h2 class="brawl-title coaching-heading">${BV.esc(q.map)}${isBuild ? ` — ${BV.esc(q.brawler)}` : ""}</h2>
+            </div>
+          </div>
+          <button type="button" id="quiz-skip-btn" class="btn btn-ghost btn-sm">Skip ↻</button>
+        </div>
+        <p class="ai-coach-p" style="margin-bottom:8px;">${BV.esc(q.prompt)}</p>
+        ${enemiesRow}
+        <div class="quiz-options-grid ${isBuild ? "build-drill-grid" : ""}">${optsHtml}</div>
+        ${TR_STATE.answered ? `
+          <div class="quiz-verdict ${isRight ? "qv-ok" : "qv-bad"} dyn-fade">
+            <div>
+              <div class="verdict-eyebrow">${isRight ? "✓ SPOT ON!" : "✕ REVIEW THE META READ"}</div>
+              <p class="ai-coach-p" style="margin-top:4px;"><strong>${BV.esc(q.correct_reason)}</strong></p>
+            </div>
+            <button type="button" id="quiz-next-btn" class="btn btn-gold btn-sm">Next Drill →</button>
+          </div>
+        ` : ""}
+      </section>
+    `;
+    bindModePills();
+    ws.querySelectorAll(".quiz-option-card").forEach((btn) => {
+      btn.addEventListener("click", () => handleQuizAnswer(btn.dataset.opt));
+    });
+    document.getElementById("quiz-next-btn")?.addEventListener("click", loadNextDraftQuestion);
+    document.getElementById("quiz-skip-btn")?.addEventListener("click", loadNextDraftQuestion);
     return;
   }
 
@@ -610,7 +708,8 @@ function renderTrainingWorkspace() {
         : "WHICH BRAWLER COMPLETES BLUE'S COMP & WINS THIS MATCHUP?";
 
   ws.innerHTML = `
-    <div class="ai-coach-prompts">${phasePills}</div>
+    <div class="ai-coach-prompts">${drillKindPills}</div>
+    ${TR_STATE.quizKind === "pick" ? `<div class="ai-coach-prompts">${phasePills}</div>` : ""}
     <div class="ai-coach-prompts">${modePills}</div>
 
     <section class="panel quiz-arena dyn-fade">
@@ -715,6 +814,14 @@ function renderTrainingWorkspace() {
 }
 
 function bindModePills() {
+  document.querySelectorAll("[data-qkind]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const k = btn.dataset.qkind || "pick";
+      if (TR_STATE.quizKind === k) return;
+      TR_STATE.quizKind = k;
+      loadNextDraftQuestion();
+    });
+  });
   document.getElementById("quiz-drill-weak-btn")?.addEventListener("click", (e) => {
     const mode = e.currentTarget.dataset.weakMode;
     if (mode) {

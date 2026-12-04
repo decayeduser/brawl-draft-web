@@ -25,6 +25,7 @@ const LOOKUP_STATE = {
   lastEnrichedMatches: [],
   lastHistory: [],
   draftGradesCache: {},
+  sessionCache: {},
 };
 
 const RECENT_KEY = "bv_recent_lookups";
@@ -110,14 +111,24 @@ function setLookupType(type) {
   });
   const input1 = document.getElementById("lookup-tag-input");
   const input2 = document.getElementById("lookup-tag-input-2");
+  const input3 = document.getElementById("lookup-tag-input-3");
   const btn = document.getElementById("lookup-btn");
   if (type === "compare") {
     input1.placeholder = "Player 1 Tag (#2PP)";
     input2.classList.remove("hidden");
+    input3?.classList.add("hidden");
     btn.textContent = "Battle";
+  } else if (type === "scout") {
+    input1.placeholder = "Enemy #1 Tag (#2PP)";
+    input2.placeholder = "Enemy #2 Tag (optional)";
+    input2.classList.remove("hidden");
+    input3?.classList.remove("hidden");
+    btn.textContent = "Scout Team";
   } else {
     input1.placeholder = type === "club" ? "Enter Clan Tag (e.g. #2PP)" : "Enter Player Tag (e.g. #2PP)";
+    input2.placeholder = "Player 2 Tag (e.g. #800)";
     input2.classList.add("hidden");
+    input3?.classList.add("hidden");
     btn.textContent = "Search";
   }
 }
@@ -2351,6 +2362,11 @@ function renderDynamicPlayerWorkspace() {
     return;
   }
 
+  if (LOOKUP_STATE.subTab === "session") {
+    renderSessionSubTab(container, p);
+    return;
+  }
+
   if (LOOKUP_STATE.subTab === "coach") {
     container.innerHTML = `
       <div class="overview-stack dyn-fade">
@@ -2541,6 +2557,7 @@ function renderPlayerProfile(p) {
       <button type="button" class="lookup-dyn-tab active" data-sub="overview">Overview &amp; Progress</button>
       <button type="button" class="lookup-dyn-tab" data-sub="matches">Matches <span class="lookup-dyn-count">${enrichedMatches.length}</span></button>
       <button type="button" class="lookup-dyn-tab" data-sub="draftgrade">📊 Draft Grader <span id="draft-iq-tab-pill" class="lookup-dyn-count">AI</span></button>
+      <button type="button" class="lookup-dyn-tab" data-sub="session">🔥 Session &amp; Tilt</button>
       <button type="button" class="lookup-dyn-tab" data-sub="brawlers">Brawlers <span class="lookup-dyn-count">${p.brawlers_owned}</span></button>
       <button type="button" class="lookup-dyn-tab" data-sub="mappool">🗺 Ranked Map Pool</button>
     </nav>
@@ -2725,6 +2742,11 @@ function renderDraftGraderHtml(container, data) {
               ${m.weak_pick && m.weak_pick !== m.mvp_pick ? `<span>⚠ Weakest Link: <strong>${BV.esc(m.weak_pick)}</strong></span>` : ""}
               ${m.battle_time ? `<span class="muted-tag">${BV.esc(formatTimeAgo(m.battle_time))}</span>` : ""}
             </div>
+            ${m.suggested_fix ? `
+              <div class="dg-fix-callout">
+                <span>💡 <strong>What should we have picked?</strong> Swap <b>${BV.esc(m.suggested_fix.replace_brawler)}</b> → <b class="green-text">${BV.esc(m.suggested_fix.with_brawler)}${m.suggested_fix.is_lv11 ? " ★11" : ""}</b> to jump <b>${m.suggested_fix.old_win_prob}% → ${m.suggested_fix.new_win_prob}% (+${m.suggested_fix.gain_pct}% • Grade ${BV.esc(m.suggested_fix.new_grade)})</b></span>
+              </div>
+            ` : ""}
           </div>
         </div>
       `;
@@ -2747,6 +2769,7 @@ function renderDraftGraderHtml(container, data) {
             <div class="dg-kpi"><span>Avg Draft Edge</span><strong>${data.avg_draft_win_prob}%</strong></div>
             <div class="dg-kpi"><span>Outdraft Win Rate</span><strong class="green-text">${data.outdraft_win_rate != null ? `${data.outdraft_win_rate}% (${data.outdraft_games}g)` : "N/A"}</strong></div>
             <div class="dg-kpi"><span>Underdog Win Rate</span><strong>${data.underdog_win_rate != null ? `${data.underdog_win_rate}% (${data.underdog_games}g)` : "N/A"}</strong></div>
+            <button type="button" id="dg-share-discord-btn" class="btn btn-ghost btn-sm" style="align-self:center;">📣 Share to Discord</button>
           </div>
         </div>
         ${sourceNotice}
@@ -2754,6 +2777,222 @@ function renderDraftGraderHtml(container, data) {
       <div class="dg-match-list">${matchesHtml}</div>
     </div>
   `;
+
+  document.getElementById("dg-share-discord-btn")?.addEventListener("click", async (e) => {
+    const btn = e.currentTarget;
+    const savedHook = localStorage.getItem("bv_discord_webhook") || "";
+    const hook = window.prompt("Paste your Club/Server Discord Webhook URL (saved locally):", savedHook);
+    if (!hook || !hook.trim()) return;
+    localStorage.setItem("bv_discord_webhook", hook.trim());
+    btn.disabled = true;
+    btn.textContent = "Posting...";
+    try {
+      const topMatch = (data.matches || [])[0];
+      await BV.apiFetch("/api/v1/discord/share", {
+        method: "POST",
+        body: JSON.stringify({
+          webhook_url: hook.trim(),
+          title: `🧠 ${data.player_name} (${data.tag}) — Draft IQ ${data.draft_iq}/100 (Grade ${data.overall_grade})`,
+          description: `Graded across **${data.graded_count}** Ranked 3v3 drafts by BrawlVault Draft AI v3.`,
+          fields: [
+            { name: "Avg Draft Edge", value: `${data.avg_draft_win_prob}%`, inline: true },
+            { name: "Outdraft WR", value: data.outdraft_win_rate != null ? `${data.outdraft_win_rate}% (${data.outdraft_games}g)` : "N/A", inline: true },
+            { name: "Latest Graded Draft", value: topMatch ? `${topMatch.map}: Grade **${topMatch.grade}** (${topMatch.draft_win_prob}%) — ${String(topMatch.result || "").toUpperCase()}` : "N/A", inline: false },
+          ],
+          color: data.draft_iq >= 75 ? 0x2EE59D : 0xFFC928,
+        }),
+      });
+      btn.textContent = "✓ Posted!";
+    } catch (err) {
+      alert(err?.message || "Could not post to Discord.");
+      btn.textContent = "📣 Share to Discord";
+    } finally {
+      btn.disabled = false;
+    }
+  });
+}
+
+function renderSessionSubTab(container, p) {
+  const key = getDraftGradesKey(p.tag);
+  const cached = LOOKUP_STATE.sessionCache[key];
+  if (cached) {
+    renderSessionHtml(container, cached);
+    return;
+  }
+  container.innerHTML = `<div class="empty-card dyn-fade">🔥 Analyzing your Ranked streak, Tilt meter, Best Modes &amp; Best Maps...</div>`;
+  BV.apiFetch(`/api/v1/player/${encodeURIComponent(key)}/session`)
+    .then((data) => {
+      LOOKUP_STATE.sessionCache[key] = data;
+      if (LOOKUP_STATE.subTab === "session" && getDraftGradesKey(LOOKUP_STATE.lastPlayer?.tag) === key) {
+        renderSessionHtml(container, data);
+      }
+    })
+    .catch((err) => {
+      if (LOOKUP_STATE.subTab === "session") {
+        container.innerHTML = `<div class="empty-card error-card">${BV.esc(err?.message || "Could not load session analytics.")}</div>`;
+      }
+    });
+}
+
+function renderSessionHtml(container, s) {
+  if (!s || !s.total_tracked) {
+    container.innerHTML = `<div class="empty-card">No decided battles tracked yet for this player.</div>`;
+    return;
+  }
+  const dotsHtml = (s.recent_dots || [])
+    .map((d) => `<span class="sess-dot ${d === "W" ? "sd-w" : "sd-l"}">${d}</span>`)
+    .join("");
+
+  const renderStatRows = (arr, labelFn) =>
+    arr && arr.length
+      ? arr
+          .map((item) => `
+            <div class="sess-row">
+              <span>${BV.esc(labelFn(item))}</span>
+              <strong class="${item.win_rate >= 55 ? "green-text" : item.win_rate <= 44 ? "red-text" : ""}">${item.win_rate}% <small>(${item.wins}W-${item.losses}L)</small></strong>
+            </div>
+          `)
+          .join("")
+      : `<div class="muted-tag">Need 2+ games for breakdown</div>`;
+
+  const brawlersHtml = (s.top_brawlers || [])
+    .map((b) => `
+      <div class="sess-brawler-chip">
+        <img src="${BV.esc(b.portrait || "")}" alt="${BV.esc(b.brawler)}" loading="lazy" />
+        <div>
+          <strong>${BV.esc(b.brawler)}</strong>
+          <span>${b.win_rate}% (${b.wins}W-${b.losses}L)${b.star_players ? ` • ★${b.star_players}` : ""}</span>
+        </div>
+      </div>
+    `)
+    .join("") || `<div class="muted-tag">Play 2+ games on a brawler to track form.</div>`;
+
+  container.innerHTML = `
+    <div class="overview-stack dyn-fade">
+      <section class="panel sess-hero sess-tone-${BV.esc(s.status_tone || "neutral")}">
+        <div class="sess-hero-head">
+          <div>
+            <div class="sess-badge">${BV.esc(s.status_label)}</div>
+            <p class="sess-advice">${BV.esc(s.advice)}</p>
+          </div>
+          <div class="sess-kpis">
+            <div class="dg-kpi"><span>Current Streak</span><strong>${s.streak_len > 0 ? `${s.streak_len}${s.streak_type === "victory" ? "W 🔥" : "L 🧊"}` : "—"}</strong></div>
+            <div class="dg-kpi"><span>Last 10 Games</span><strong>${s.last10_wins}W-${s.last10_losses}L (${s.last10_wr ?? "--"}%)</strong></div>
+            <div class="dg-kpi"><span>Tracked Sample</span><strong>${s.total_tracked} games</strong></div>
+          </div>
+        </div>
+        <div class="sess-dots-row"><span class="muted-tag" style="font-size:11px;margin-right:4px;">Latest:</span>${dotsHtml}</div>
+      </section>
+
+      <div class="sess-grid">
+        <section class="panel sess-card">
+          <div class="verdict-eyebrow">🏆 YOUR BEST MODES</div>
+          ${renderStatRows(s.best_modes, (x) => BV.formatMode(x.mode))}
+        </section>
+        <section class="panel sess-card">
+          <div class="verdict-eyebrow">⚠ MODES TO AVOID / DRILL</div>
+          ${renderStatRows(s.worst_modes, (x) => BV.formatMode(x.mode))}
+        </section>
+        <section class="panel sess-card">
+          <div class="verdict-eyebrow">🗺 BEST PERSONAL MAPS</div>
+          ${renderStatRows(s.best_maps, (x) => `${x.map} (${BV.formatMode(x.mode)})`)}
+        </section>
+        <section class="panel sess-card">
+          <div class="verdict-eyebrow">💀 TOUGHEST MAPS</div>
+          ${renderStatRows(s.worst_maps, (x) => `${x.map} (${BV.formatMode(x.mode)})`)}
+        </section>
+      </div>
+
+      <section class="panel sess-card">
+        <div class="verdict-eyebrow">★ TOP FORM BRAWLERS (RECENT TRACKED)</div>
+        <div class="sess-brawler-grid">${brawlersHtml}</div>
+      </section>
+    </div>
+  `;
+}
+
+async function runTeamScout(rawTags) {
+  const tags = (rawTags || []).map((t) => String(t || "").trim()).filter((t) => t.length >= 4);
+  const resEl = document.getElementById("lookup-result");
+  if (!tags.length) {
+    resEl.innerHTML = `<div class="empty-card error-card">Enter at least 1 enemy Brawl Stars #TAG (up to 3 for a full Scrim Scouting Report).</div>`;
+    return;
+  }
+  resEl.innerHTML = `<div class="empty-card dyn-fade">🕵️ Scouting enemy roster (${tags.length} player${tags.length > 1 ? "s" : ""}) — scanning Lv11 comfort carries &amp; weak maps...</div>`;
+  try {
+    const data = await BV.apiFetch("/api/v1/scout/team", {
+      method: "POST",
+      body: JSON.stringify({ tags }),
+    });
+    const playersHtml = (data.players || [])
+      .map((pl) => `
+        <div class="scout-player-card">
+          <div class="scout-p-head">
+            <img src="${BV.resolveProfileIconUrl(pl.icon_id)}" alt="" class="scout-p-icon" onerror="this.style.display='none'" />
+            <div>
+              <strong>${BV.esc(pl.name)}</strong>
+              <span class="muted-tag">${BV.esc(pl.tag)} • 🏆 ${(pl.trophies || 0).toLocaleString()} • ${pl.power11_count} Lv11s</span>
+            </div>
+          </div>
+          <div class="scout-mains-row">
+            ${(pl.top_mains || [])
+              .map((m) => `<span class="dg-brawler"><img src="${BV.esc(m.portrait)}" alt="" /><span>${BV.esc(m.name)} (${m.peak})</span></span>`)
+              .join("")}
+          </div>
+        </div>
+      `)
+      .join("");
+
+    const bansHtml = (data.target_bans || [])
+      .map((b) => `
+        <div class="scout-ban-card">
+          <img src="${BV.esc(b.portrait)}" alt="${BV.esc(b.brawler)}" />
+          <div>
+            <strong>🚫 BAN ${BV.esc(b.brawler)}</strong>
+            <div class="muted-tag" style="font-size:11.5px;">${BV.esc(b.reason)}</div>
+            <div style="font-size:11px;color:#7dd3fc;margin-top:2px;">Played by: ${BV.esc((b.owners || []).join(", "))}</div>
+          </div>
+        </div>
+      `)
+      .join("") || `<div class="muted-tag">No Lv11 comfort carries found.</div>`;
+
+    const weakMapsHtml = (data.weak_maps || [])
+      .map((m) => `
+        <div class="scout-map-row">
+          <div>
+            <strong>${BV.esc(m.map)}</strong> <span class="dg-mode-chip">${BV.esc(BV.formatMode(m.mode))}</span>
+            <div class="muted-tag" style="font-size:11px;margin-top:2px;">Missing top meta Lv11s: <b>${BV.esc((m.missing_meta || []).join(", ") || "None")}</b></div>
+          </div>
+          <div style="display:flex;align-items:center;gap:8px;">
+            <span class="dg-res-pill ${m.coverage_pct <= 45 ? "dg-loss" : "dg-draw"}">${m.coverage_pct}% Lv11 cov</span>
+            <a class="dg-replay-link" href="/drafting/?mode=${encodeURIComponent(m.mode)}&map=${encodeURIComponent(m.map)}">Draft →</a>
+          </div>
+        </div>
+      `)
+      .join("");
+
+    resEl.innerHTML = `
+      <div class="overview-stack dyn-fade">
+        <section class="panel dg-hero-panel">
+          <div class="verdict-eyebrow">🕵️ ENEMY TEAM / SCRIM SCOUTING REPORT</div>
+          <h2 class="brawl-title" style="font-size:20px;margin:4px 0 8px;">${data.players.length}-Player Enemy Squad • Avg 🏆 ${(data.avg_trophies || 0).toLocaleString()} • ${data.unique_squad_lv11} Combined Lv11s</h2>
+          <div class="scout-players-grid">${playersHtml}</div>
+        </section>
+
+        <section class="panel sess-card">
+          <div class="verdict-eyebrow">🚫 TOP TARGET-BANS VS THIS SQUAD (COMFORT ONE-TRICKS)</div>
+          <div class="scout-bans-grid">${bansHtml}</div>
+        </section>
+
+        <section class="panel sess-card">
+          <div class="verdict-eyebrow">🗺 ENEMY WEAKEST RANKED MAPS (EXPLOIT THEIR LV11 GAPS)</div>
+          <div class="scout-maps-list">${weakMapsHtml}</div>
+        </section>
+      </div>
+    `;
+  } catch (err) {
+    resEl.innerHTML = `<div class="empty-card error-card">${BV.esc(err?.message || "Could not build team scouting report.")}</div>`;
+  }
 }
 
 function renderClubMembersListHtml(c) {
@@ -3312,6 +3551,10 @@ document.addEventListener("DOMContentLoaded", () => {
       document.getElementById("lookup-tag-input").value = pro1;
       document.getElementById("lookup-tag-input-2").value = pro2;
       runCompare(pro1, pro2);
+    } else if (LOOKUP_STATE.type === "scout") {
+      document.getElementById("lookup-tag-input").value = pro1;
+      document.getElementById("lookup-tag-input-2").value = pro2;
+      runTeamScout([pro1, pro2]);
     } else {
       setLookupType("player");
       document.getElementById("lookup-tag-input").value = pro1;
@@ -3326,6 +3569,12 @@ document.addEventListener("DOMContentLoaded", () => {
         document.getElementById("lookup-tag-input").value,
         document.getElementById("lookup-tag-input-2").value
       );
+    } else if (LOOKUP_STATE.type === "scout") {
+      runTeamScout([
+        document.getElementById("lookup-tag-input").value,
+        document.getElementById("lookup-tag-input-2").value,
+        document.getElementById("lookup-tag-input-3")?.value || "",
+      ]);
     } else {
       runLookup(LOOKUP_STATE.type, document.getElementById("lookup-tag-input").value);
     }

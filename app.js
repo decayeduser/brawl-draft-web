@@ -1382,6 +1382,54 @@ async function requestRecommendations() {
       return;
     }
 
+    // Double-Pick Combo Planner (Pick #2+#3 or Pick #4+#5 back-to-back turns!)
+    const combos = Array.isArray(data.double_pick_combos) ? data.double_pick_combos : [];
+    if (combos.length && (STATE.activeSnakeSlot === 2 || STATE.activeSnakeSlot === 4)) {
+      const pairEnd = STATE.activeSnakeSlot + 1;
+      const comboWrap = document.createElement("div");
+      comboWrap.className = "dp-combo-box dyn-fade";
+      comboWrap.innerHTML = `
+        <div class="dp-combo-head">
+          <span>🤝 DOUBLE-PICK COMBO PLANNER (PICKS #${STATE.activeSnakeSlot} + #${pairEnd})</span>
+          <span class="muted-tag">Best 2-brawler synergy pairs</span>
+        </div>
+        <div class="dp-combo-list">
+          ${combos
+            .map((cb, idx) => {
+              const p1 = BV.resolvePortraitUrl(cb.portrait_1, cb.brawler_1_id);
+              const p2 = BV.resolvePortraitUrl(cb.portrait_2, cb.brawler_2_id);
+              return `
+                <div class="dp-combo-row">
+                  <div class="dp-pair-imgs">
+                    <img src="${p1}" alt="${BV.esc(cb.brawler_1)}" onerror="this.onerror=null;this.src='https://cdn.brawlify.com/brawlers/borderless/${cb.brawler_1_id}.png'" />
+                    <span class="dp-plus">+</span>
+                    <img src="${p2}" alt="${BV.esc(cb.brawler_2)}" onerror="this.onerror=null;this.src='https://cdn.brawlify.com/brawlers/borderless/${cb.brawler_2_id}.png'" />
+                  </div>
+                  <div class="dp-pair-info">
+                    <strong>#${idx + 1} ${BV.esc(cb.brawler_1)} + ${BV.esc(cb.brawler_2)}</strong>
+                    <span>${BV.esc(cb.reason || "High-synergy double lock")} • <b class="green-text">${cb.win_probability}%</b></span>
+                  </div>
+                  <button type="button" class="btn btn-gold btn-sm dp-lock-btn" data-b1="${BV.esc(cb.brawler_1)}" data-b2="${BV.esc(cb.brawler_2)}">LOCK PAIR</button>
+                </div>
+              `;
+            })
+            .join("")}
+        </div>
+      `;
+      comboWrap.querySelectorAll(".dp-lock-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const b1 = btn.dataset.b1;
+          const b2 = btn.dataset.b2;
+          if (!b1 || !b2) return;
+          STATE.assignMode = "auto";
+          syncAssignModeTabs();
+          assignBrawler(b1);
+          setTimeout(() => assignBrawler(b2), 40);
+        });
+      });
+      recList.appendChild(comboWrap);
+    }
+
     recs.forEach((rec) => {
       const portraitSrc = BV.resolvePortraitUrl(rec.portrait, rec.brawler_id);
       const fallbackSrc = `https://cdn.brawlify.com/brawlers/borderless/${rec.brawler_id}.png`;
@@ -1463,7 +1511,11 @@ async function requestRecommendations() {
         if (Array.isArray(pb.gears) && pb.gears.length) parts.push(`⛨ ${pb.gears.slice(0, 2).join(" + ")}`);
         const buildEl = document.createElement("div");
         buildEl.className = "rec-build-line";
-        buildEl.textContent = parts.join(" • ");
+        const reasonSuffix = pb.build_reason ? ` <span class="rec-build-why">(${BV.esc(pb.build_reason)})</span>` : "";
+        const missSuffix = Array.isArray(pb.missing_meta) && pb.missing_meta.length
+          ? ` <span class="rec-build-miss">• Missing ${BV.esc(pb.missing_meta.join(", "))}</span>`
+          : "";
+        buildEl.innerHTML = `${BV.esc(parts.join(" • "))}${reasonSuffix}${missSuffix}`;
         info.appendChild(buildEl);
       }
 
