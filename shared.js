@@ -306,6 +306,7 @@ window.BV = (() => {
     { href: "/training/", label: "Personal Training" },
     { href: "/guides/", label: "Guides" },
     { href: "/lookup/", label: "Player/Clan Lookup" },
+    { href: "/app-login/", label: "📱 Live App" },
   ];
 
   function resolveProfileIconUrl(iconId) {

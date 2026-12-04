@@ -7,6 +7,7 @@ const TIER_STATE = {
   mapMatchCounts: {},
   mode: "",
   map: "",
+  elo: "all",
   search: "",
   laneFilter: "all",
   lv11Only: false,
@@ -236,20 +237,28 @@ async function fetchTierList() {
   const params = new URLSearchParams();
   if (TIER_STATE.mode) params.set("mode", TIER_STATE.mode);
   if (TIER_STATE.map) params.set("map", TIER_STATE.map);
+  if (TIER_STATE.elo === "masters") params.set("elo", "masters");
   const qs = params.toString() ? `?${params.toString()}` : "";
 
   try {
     const data = await BV.apiFetch(`/api/v1/tierlist${qs}`);
     if (myReq !== tierReqId) return;
     TIER_STATE.tierData = data;
+    const mBadge = document.getElementById("masters-count-badge");
+    if (mBadge && typeof data.masters_total === "number" && data.masters_total > 0) {
+      mBadge.textContent = data.masters_total >= 1000
+        ? `${(data.masters_total / 1000).toFixed(1)}k`
+        : String(data.masters_total);
+    }
     const scopeLabel =
       data.map !== "all"
         ? data.map
         : data.mode !== "all"
         ? BV.formatMode(data.mode)
         : "Overall Ranked";
+    const eloTag = TIER_STATE.elo === "masters" ? "👑 Masters / Legendary+ Meta • " : "";
     document.getElementById("tier-meta-sub").textContent =
-      `${scopeLabel} • Based on ${(data.sample_matches || 0).toLocaleString()} live pro matches • Tap any brawler for build & matchups`;
+      `${eloTag}${scopeLabel} • Based on ${(data.sample_matches || 0).toLocaleString()} live pro matches • Tap any brawler for build & matchups`;
     renderTierRows();
   } catch (err) {
     if (myReq !== tierReqId) return;
@@ -383,6 +392,16 @@ document.addEventListener("DOMContentLoaded", async () => {
     });
   });
 
+  document.querySelectorAll("[data-telo]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const nextElo = btn.dataset.telo || "all";
+      if (TIER_STATE.elo === nextElo) return;
+      TIER_STATE.elo = nextElo;
+      document.querySelectorAll("[data-telo]").forEach((b) => b.classList.toggle("active", b === btn));
+      fetchTierList();
+    });
+  });
+
   // Load saved player's Lv 11 highlight in background and react to account/tag changes
   refreshTierPlayerLv11();
   BV.onAuthChange(() => refreshTierPlayerLv11());
@@ -402,10 +421,17 @@ document.addEventListener("DOMContentLoaded", async () => {
     });
     populateTierMaps();
 
-    // Deep-link support (?mode=gemGrab&map=Hard+Rock+Mine)
+    // Deep-link support (?mode=gemGrab&map=Hard+Rock+Mine&elo=masters)
     const urlParams = new URLSearchParams(window.location.search);
     const qMode = urlParams.get("mode");
     const qMap = urlParams.get("map");
+    const qElo = (urlParams.get("elo") || "").toLowerCase();
+    if (qElo === "masters" || qElo === "pro" || qElo === "legendary") {
+      TIER_STATE.elo = "masters";
+      document.querySelectorAll("[data-telo]").forEach((b) =>
+        b.classList.toggle("active", b.dataset.telo === "masters")
+      );
+    }
     let resolvedMode = qMode && TIER_STATE.mapsByMode[qMode] ? qMode : "";
     if (!resolvedMode && qMap) {
       resolvedMode =

@@ -24,6 +24,7 @@ const LOOKUP_STATE = {
   lastVerdict: null,
   lastEnrichedMatches: [],
   lastHistory: [],
+  draftGradesCache: {},
 };
 
 const RECENT_KEY = "bv_recent_lookups";
@@ -2345,6 +2346,11 @@ function renderDynamicPlayerWorkspace() {
     return;
   }
 
+  if (LOOKUP_STATE.subTab === "draftgrade") {
+    renderDraftGraderSubTab(container, p);
+    return;
+  }
+
   if (LOOKUP_STATE.subTab === "coach") {
     container.innerHTML = `
       <div class="overview-stack dyn-fade">
@@ -2534,6 +2540,7 @@ function renderPlayerProfile(p) {
     <nav class="lookup-dyn-tabs" aria-label="Player sections">
       <button type="button" class="lookup-dyn-tab active" data-sub="overview">Overview &amp; Progress</button>
       <button type="button" class="lookup-dyn-tab" data-sub="matches">Matches <span class="lookup-dyn-count">${enrichedMatches.length}</span></button>
+      <button type="button" class="lookup-dyn-tab" data-sub="draftgrade">📊 Draft Grader <span id="draft-iq-tab-pill" class="lookup-dyn-count">AI</span></button>
       <button type="button" class="lookup-dyn-tab" data-sub="brawlers">Brawlers <span class="lookup-dyn-count">${p.brawlers_owned}</span></button>
       <button type="button" class="lookup-dyn-tab" data-sub="mappool">🗺 Ranked Map Pool</button>
     </nav>
@@ -2581,6 +2588,172 @@ function renderPlayerProfile(p) {
   });
 
   renderDynamicPlayerWorkspace();
+  prefetchPlayerDraftGrades(p.tag);
+}
+
+function getDraftGradesKey(tag) {
+  return String(tag || "").replace(/^#/, "").trim().toUpperCase();
+}
+
+async function fetchPlayerDraftGrades(tag) {
+  const key = getDraftGradesKey(tag);
+  if (!key) return null;
+  if (LOOKUP_STATE.draftGradesCache[key]) return LOOKUP_STATE.draftGradesCache[key];
+  const data = await BV.apiFetch(`/api/v1/player/${encodeURIComponent(key)}/draft-grades`);
+  LOOKUP_STATE.draftGradesCache[key] = data;
+  return data;
+}
+
+function prefetchPlayerDraftGrades(tag) {
+  const key = getDraftGradesKey(tag);
+  if (!key) return;
+  fetchPlayerDraftGrades(tag)
+    .then((data) => {
+      if (!data || getDraftGradesKey(LOOKUP_STATE.lastPlayer?.tag) !== key) return;
+      const pill = document.getElementById("draft-iq-tab-pill");
+      if (pill && data.graded_count > 0) {
+        pill.textContent = `IQ ${data.draft_iq}`;
+      }
+      if (LOOKUP_STATE.subTab === "draftgrade") {
+        const cont = document.getElementById("player-sub-content");
+        if (cont) renderDraftGraderHtml(cont, data);
+      }
+    })
+    .catch(() => {});
+}
+
+function renderDraftGraderSubTab(container, p) {
+  const key = getDraftGradesKey(p.tag);
+  const cached = LOOKUP_STATE.draftGradesCache[key];
+  if (cached) {
+    renderDraftGraderHtml(container, cached);
+    return;
+  }
+  container.innerHTML = `<div class="empty-card dyn-fade">🧠 Grading recent Ranked 3v3 drafts with Draft AI v3...</div>`;
+  fetchPlayerDraftGrades(p.tag)
+    .then((data) => {
+      if (LOOKUP_STATE.subTab !== "draftgrade" || getDraftGradesKey(LOOKUP_STATE.lastPlayer?.tag) !== key) return;
+      const pill = document.getElementById("draft-iq-tab-pill");
+      if (pill && data?.graded_count > 0) pill.textContent = `IQ ${data.draft_iq}`;
+      renderDraftGraderHtml(container, data);
+    })
+    .catch((err) => {
+      if (LOOKUP_STATE.subTab !== "draftgrade") return;
+      container.innerHTML = `<div class="empty-card error-card">${BV.esc(err?.message || "Could not grade recent drafts right now.")}</div>`;
+    });
+}
+
+function renderDraftGraderHtml(container, data) {
+  if (!data || !data.graded_count) {
+    container.innerHTML = `
+      <div class="empty-card dyn-fade">
+        No 3v3 Ranked matches found in the latest battlelog yet. Play a Ranked match and check back — BrawlVault automatically saves and grades your Ranked draft history!
+      </div>
+    `;
+    return;
+  }
+
+  const gradeCls = (g) => {
+    const u = String(g || "B").toUpperCase();
+    if (u === "S") return "dg-s";
+    if (u === "A") return "dg-a";
+    if (u === "B") return "dg-b";
+    if (u === "C") return "dg-c";
+    return "dg-df";
+  };
+
+  const gc = data.grade_counts || {};
+  const distHtml = ["S", "A", "B", "C", "D", "F"]
+    .filter((k) => (gc[k] || 0) > 0)
+    .map((k) => `<span class="dg-dist-pill ${gradeCls(k)}">${k}: ${gc[k]}</span>`)
+    .join("");
+
+  const sourceNotice = data.source === "3v3_fallback"
+    ? `<div class="dg-source-note">No Ranked games in last 25 battles — showing Draft AI grades on recent 3v3 team comps. Play Ranked to build your permanent Ranked Draft IQ history!</div>`
+    : `<div class="dg-source-note">Auto-graded by Draft AI v3 across ${data.graded_count} saved Ranked 3v3 drafts (cumulative history grows every lookup).</div>`;
+
+  const matchesHtml = (data.matches || [])
+    .map((m) => {
+      const resUp = String(m.result || "unknown").toUpperCase();
+      const resCls = resUp === "VICTORY" ? "dg-win" : resUp === "DEFEAT" ? "dg-loss" : "dg-draw";
+      const renderTeam = (teamArr, isAlly) =>
+        (teamArr || [])
+          .map((t) => {
+            const isSelf = isAlly && t.name === m.player_brawler;
+            const isMvp = isAlly && t.name === m.mvp_pick;
+            const isWeak = isAlly && t.name === m.weak_pick && m.weak_pick !== m.mvp_pick;
+            const tag = isMvp ? `<span class="dg-ptag dg-ptag-mvp">MVP</span>` : isWeak ? `<span class="dg-ptag dg-ptag-weak">RISK</span>` : "";
+            return `
+              <div class="dg-brawler ${isSelf ? "dg-b-self" : ""}" title="${BV.esc(t.name)}${isSelf ? " (Your Pick)" : ""}">
+                <img src="${BV.esc(t.portrait || "")}" alt="${BV.esc(t.name)}" loading="lazy" />
+                <span>${BV.esc(t.name)}</span>
+                ${tag}
+              </div>
+            `;
+          })
+          .join("");
+
+      const replayParams = new URLSearchParams({
+        mode: m.mode || "",
+        map: m.map || "",
+        blue: (m.ally_picks || []).join(","),
+        red: (m.enemy_picks || []).join(","),
+      });
+
+      return `
+        <div class="dg-match-card">
+          <div class="dg-match-left">
+            <div class="dg-grade-badge ${gradeCls(m.grade)}">${BV.esc(m.grade)}</div>
+            <div class="dg-prob">${Number(m.draft_win_prob || 50).toFixed(1)}%</div>
+          </div>
+          <div class="dg-match-body">
+            <div class="dg-match-head">
+              <div class="dg-map-title">
+                <strong>${BV.esc(m.map)}</strong>
+                <span class="dg-mode-chip">${BV.esc(BV.formatMode(m.mode))}</span>
+                <span class="dg-res-pill ${resCls}">${resUp}</span>
+              </div>
+              <a class="dg-replay-link" href="/drafting/?${replayParams.toString()}">Open in Drafter →</a>
+            </div>
+            <div class="dg-teams-row">
+              <div class="dg-team dg-team-ally">${renderTeam(m.ally_team, true)}</div>
+              <span class="dg-vs">VS</span>
+              <div class="dg-team dg-team-enemy">${renderTeam(m.enemy_team, false)}</div>
+            </div>
+            <div class="dg-match-foot">
+              ${m.mvp_pick ? `<span>👑 Best Pick: <strong>${BV.esc(m.mvp_pick)}</strong></span>` : ""}
+              ${m.weak_pick && m.weak_pick !== m.mvp_pick ? `<span>⚠ Weakest Link: <strong>${BV.esc(m.weak_pick)}</strong></span>` : ""}
+              ${m.battle_time ? `<span class="muted-tag">${BV.esc(formatTimeAgo(m.battle_time))}</span>` : ""}
+            </div>
+          </div>
+        </div>
+      `;
+    })
+    .join("");
+
+  container.innerHTML = `
+    <div class="overview-stack dyn-fade">
+      <section class="panel dg-hero-panel">
+        <div class="dg-hero-top">
+          <div class="dg-iq-block">
+            <div class="dg-grade-lg ${gradeCls(data.overall_grade)}">${BV.esc(data.overall_grade || "-")}</div>
+            <div>
+              <div class="verdict-eyebrow" style="margin:0 0 2px;">🧠 POST-MATCH DRAFT GRADER</div>
+              <div class="dg-iq-title">Draft IQ <strong class="gold-text">${data.draft_iq}</strong><span>/100</span></div>
+              <div class="dg-dist-row">${distHtml}</div>
+            </div>
+          </div>
+          <div class="dg-kpis">
+            <div class="dg-kpi"><span>Avg Draft Edge</span><strong>${data.avg_draft_win_prob}%</strong></div>
+            <div class="dg-kpi"><span>Outdraft Win Rate</span><strong class="green-text">${data.outdraft_win_rate != null ? `${data.outdraft_win_rate}% (${data.outdraft_games}g)` : "N/A"}</strong></div>
+            <div class="dg-kpi"><span>Underdog Win Rate</span><strong>${data.underdog_win_rate != null ? `${data.underdog_win_rate}% (${data.underdog_games}g)` : "N/A"}</strong></div>
+          </div>
+        </div>
+        ${sourceNotice}
+      </section>
+      <div class="dg-match-list">${matchesHtml}</div>
+    </div>
+  `;
 }
 
 function renderClubMembersListHtml(c) {

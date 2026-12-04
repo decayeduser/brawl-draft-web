@@ -26,9 +26,11 @@ const STATE = {
   playerPowerMap: new Map(),
   lv11Only: true,
   lastBlueWinProb: 50.0,
+  targetBanBrawler: "",
 };
 
 let latestRequestId = 0;
+let latestTargetBanReqId = 0;
 let metadataLoaded = false;
 
 const DRAFT_AUTOSAVE_KEY = "bv_draft_autosave_v1";
@@ -521,6 +523,17 @@ async function loadMetadata() {
       portrait: BV.resolvePortraitUrl(b.portrait, b.id),
       cdnFallback: `https://cdn.brawlify.com/brawlers/borderless/${b.id}.png`,
     }));
+
+    const tbSel = document.getElementById("target-ban-select");
+    if (tbSel) {
+      tbSel.innerHTML = `<option value="">I want to play... (plan counter-bans)</option>`;
+      STATE.brawlers.forEach((b) => {
+        const opt = document.createElement("option");
+        opt.value = b.name;
+        opt.textContent = b.name;
+        tbSel.appendChild(opt);
+      });
+    }
 
     STATE.mapsByMode = data.maps_by_mode || {};
     STATE.mapMatchCounts = data.map_match_counts || {};
@@ -1148,6 +1161,89 @@ function renderRecommendedBans(recBans) {
   });
 }
 
+async function fetchTargetBans() {
+  const resEl = document.getElementById("target-ban-results");
+  const safeEl = document.getElementById("target-ban-safety");
+  const clrBtn = document.getElementById("target-ban-clear");
+  if (!resEl || !safeEl) return;
+
+  const target = (STATE.targetBanBrawler || "").trim();
+  if (!target || !STATE.map) {
+    resEl.classList.add("hidden");
+    resEl.innerHTML = "";
+    safeEl.classList.add("hidden");
+    safeEl.textContent = "";
+    if (clrBtn) clrBtn.classList.add("hidden");
+    return;
+  }
+
+  if (clrBtn) clrBtn.classList.remove("hidden");
+  const myId = ++latestTargetBanReqId;
+  resEl.classList.remove("hidden");
+  resEl.innerHTML = `<span class="muted-tag">Calculating top counters to ban for ${BV.esc(target)} on ${BV.esc(STATE.map)}...</span>`;
+
+  try {
+    const data = await BV.apiFetch("/api/v1/draft/target-bans", {
+      method: "POST",
+      body: JSON.stringify({
+        map: STATE.map,
+        mode: STATE.mode,
+        target_brawler: target,
+        banned_brawlers: STATE.bans.filter(Boolean),
+      }),
+    });
+    if (myId !== latestTargetBanReqId) return;
+
+    const before = Number(data.safety_before ?? 50);
+    const after = Number(data.safety_after ?? before);
+    const gain = Math.max(0, Math.round(after - before));
+    safeEl.classList.remove("hidden");
+    safeEl.innerHTML = `🛡 ${BV.esc(data.target_brawler)} Safety: <strong>${Math.round(before)}%</strong> → <strong class="tb-safe-hi">${Math.round(after)}%</strong>${gain > 0 ? ` <span>(+${gain}%)</span>` : ""}`;
+
+    const taken = getTakenMap();
+    const list = (data.recommended_target_bans || []).filter((b) => !taken.has(b.brawler));
+    const banSlotsLeft = STATE.bans.filter((x) => !x).length;
+
+    if (!list.length) {
+      resEl.innerHTML = `<span class="muted-tag">All major counters for ${BV.esc(target)} are already banned!</span>`;
+      return;
+    }
+
+    resEl.innerHTML = list
+      .map((b) => {
+        const portraitSrc = BV.resolvePortraitUrl(b.portrait, b.brawler_id);
+        const fallbackSrc = `https://cdn.brawlify.com/brawlers/borderless/${b.brawler_id}.png`;
+        const edgeTxt = b.counter_edge > 0 ? `+${b.counter_edge}% counter` : `${b.pick_rate}% PR`;
+        return `
+          <button type="button" class="rec-ban-chip tb-ban-chip" data-tban-name="${BV.esc(b.brawler)}" ${banSlotsLeft === 0 ? "disabled" : ""} title="${BV.esc(b.reason || "")}">
+            <img src="${portraitSrc}" alt="${BV.esc(b.brawler)}" onerror="this.onerror=null;this.src='${fallbackSrc}'" />
+            <div class="rbc-info">
+              <strong>${BV.esc(b.brawler)}</strong>
+              <span>${edgeTxt} • ${b.pick_rate}% PR</span>
+            </div>
+            <span class="rbc-act">${banSlotsLeft > 0 ? "BAN" : "FULL"}</span>
+          </button>
+        `;
+      })
+      .join("");
+
+    resEl.querySelectorAll(".tb-ban-chip").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const name = btn.dataset.tbanName;
+        const emptyBan = STATE.bans.indexOf(null);
+        if (!name || emptyBan === -1 || getTakenMap().has(name)) return;
+        pushUndoSnapshot();
+        STATE.bans[emptyBan] = name;
+        renderAll();
+        requestRecommendations();
+      });
+    });
+  } catch (err) {
+    if (myId !== latestTargetBanReqId) return;
+    resEl.innerHTML = `<span class="muted-tag">${BV.esc(err?.message || "Could not load target bans.")}</span>`;
+  }
+}
+
 async function requestRecommendations() {
   const reqId = ++latestRequestId;
   const recList = document.getElementById("recommendations-list");
@@ -1181,7 +1277,10 @@ async function requestRecommendations() {
     next_pick_slot: STATE.activeSnakeSlot,
     is_first_pick_team: mapping.isFirstPickSide,
     allowed_brawlers: useLv11Filter ? Array.from(STATE.playerLevel11Set) : null,
+    player_tag: pickingIsAlly && STATE.playerProfile?.tag ? STATE.playerProfile.tag : "",
   };
+
+  if (STATE.targetBanBrawler) fetchTargetBans();
 
   try {
     const data = await BV.apiFetch("/api/v1/draft/recommend", {
@@ -1348,6 +1447,25 @@ async function requestRecommendations() {
       `;
 
       info.append(nameRow, barBg, reason, statsRow);
+
+      if (rec.risk_warning) {
+        const warnEl = document.createElement("div");
+        warnEl.className = "rec-risk-line";
+        warnEl.textContent = rec.risk_warning.startsWith("⚠") ? rec.risk_warning : `⚠ ${rec.risk_warning}`;
+        info.appendChild(warnEl);
+      }
+
+      const pb = rec.pro_build;
+      if (pb && (pb.star_power || pb.gadget)) {
+        const parts = [];
+        if (pb.star_power) parts.push(`★ ${pb.star_power}`);
+        if (pb.gadget) parts.push(`⚙ ${pb.gadget}`);
+        if (Array.isArray(pb.gears) && pb.gears.length) parts.push(`⛨ ${pb.gears.slice(0, 2).join(" + ")}`);
+        const buildEl = document.createElement("div");
+        buildEl.className = "rec-build-line";
+        buildEl.textContent = parts.join(" • ");
+        info.appendChild(buildEl);
+      }
 
       const pickBtn = document.createElement("button");
       pickBtn.className = "btn btn-gold rec-pick-btn";
@@ -2028,6 +2146,22 @@ document.addEventListener("DOMContentLoaded", () => {
     persistDraftAutoSave();
     requestRecommendations();
   });
+
+  const tbSel = document.getElementById("target-ban-select");
+  if (tbSel) {
+    tbSel.addEventListener("change", (e) => {
+      STATE.targetBanBrawler = e.target.value || "";
+      fetchTargetBans();
+    });
+  }
+  const tbClr = document.getElementById("target-ban-clear");
+  if (tbClr) {
+    tbClr.addEventListener("click", () => {
+      STATE.targetBanBrawler = "";
+      if (tbSel) tbSel.value = "";
+      fetchTargetBans();
+    });
+  }
 
   document.getElementById("first-pick-toggle").addEventListener("click", () => {
     pushUndoSnapshot();

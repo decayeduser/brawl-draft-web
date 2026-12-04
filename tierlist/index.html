@@ -31,7 +31,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/styles.css?v=59" />
+  <link rel="stylesheet" href="/styles.css?v=60" />
 </head>
 <body>
   <div class="app-shell">
@@ -83,8 +83,12 @@
     <!-- Highlight legend if player tag is saved -->
     <div id="tier-lv11-bar" class="tier-lv11-note hidden"></div>
 
-    <!-- Ranked Lane Role Filter -->
-    <div class="tier-lane-bar" role="group" aria-label="Filter Tier List by Ranked lane">
+    <!-- Ranked Elo & Lane Role Filter -->
+    <div class="tier-lane-bar" role="group" aria-label="Filter Tier List by Ranked Elo and lane">
+      <div class="tier-elo-seg" role="group" aria-label="Elo filter">
+        <button type="button" class="elo-pill active" data-telo="all">⚔ All Ranked</button>
+        <button type="button" class="elo-pill elo-pill-masters" data-telo="masters">👑 Masters / Leg+ <span id="masters-count-badge" class="elo-count-pill"></span></button>
+      </div>
       <button type="button" class="filter-pill active" data-tlane="all">All Lanes</button>
       <button type="button" class="filter-pill" data-tlane="mid">🎯 Mid / Carrier</button>
       <button type="button" class="filter-pill" data-tlane="lane">⚔ Side Lane</button>
@@ -117,7 +121,7 @@
   </div>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="/shared.js?v=50"></script>
-  <script src="/tierlist.js?v=28"></script>
+  <script src="/shared.js?v=51"></script>
+  <script src="/tierlist.js?v=29"></script>
 </body>
 </html>
